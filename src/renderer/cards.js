@@ -114,6 +114,7 @@ function bindPillDrag(pill) {
       pill.removeEventListener('pointerup', end);
       pill.removeEventListener('pointercancel', end);
       delete document.body.dataset.capturing;
+      H.onRefreshHit?.();
     };
     pill.addEventListener('pointermove', move);
     pill.addEventListener('pointerup', end);
@@ -135,6 +136,7 @@ function closeAdder() {
   els.input.value = '';
   els.adder.hidden = true;
   adderLimit.reset();
+  H.onRefreshHit?.();
 }
 
 function submitAdder() {
@@ -301,6 +303,7 @@ function closeMenu() {
   document.removeEventListener('pointerdown', outsideMenu, true);
   document.removeEventListener('keydown', escMenu, true);
   window.removeEventListener('blur', closeMenu);
+  H.onRefreshHit?.();
 }
 
 // ---------- 溢出 ----------
@@ -315,8 +318,10 @@ function updateMore() {
     for (const row of list.children) if (row.offsetTop + row.offsetHeight > bottom + 1) n++;
   }
   list.classList.toggle('fade', n > 0);
+  const wasShown = !more.hidden;
   more.hidden = n === 0;
   if (n > 0) more.innerHTML = `往下還有 ${n} 項${ICON.down}`;
+  else if (wasShown) H.onRefreshHit?.();
 }
 
 // ---------- 進入點 ----------

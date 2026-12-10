@@ -4,13 +4,13 @@ import {
 } from '../core/model.js';
 import { resetGrowth } from '../core/growth.js';
 import { renderStack } from './cards.js';
-import { demoApi } from './demo.js';
 
 const TICK_MS = 15_000;
 const SAVE_DELAY_MS = 300;
 
 const demo = new URLSearchParams(location.search).get('demo');
-const api = demo ? demoApi(demo) : window.taskboard;
+// 示範模式才載入示範資料, 正式執行不會載入
+const api = demo ? (await import('./demo.js')).demoApi(demo) : window.taskboard;
 const root = document.getElementById('board');
 
 let state = emptyState();
@@ -71,6 +71,8 @@ export const handlers = {
   onAlarm(_taskId, _cardEl) {},                     // Task 9
   onOpenHidden() {},                                // Task 10
   onDragStart(_taskId, _cardEl, _pointerEvent) {},  // Task 8
+  // 版面變了但游標沒動(關選單、關新增框、拖曳結束…)時重算滑鼠穿透
+  onRefreshHit() { refreshHit(); },
 };
 
 // ---------- tick ----------

@@ -11,6 +11,8 @@
   --edge-r: 16px;    /* 小卡欄距視窗右緣 */
   --edge-l: 24px;    /* 左側留給陰影 */
   --card-shadow: 0 8px 14px rgba(0, 0, 0, .25);
+  /* 任務名稱用黑體: 圓體的「回」在小字粗體下像空框 */
+  --title-font: 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
 }
 
 html, body {
@@ -113,6 +115,7 @@ button { font: inherit; color: inherit; }
 .title {
   display: block;
   width: 100%;
+  font-family: var(--title-font);
   font-size: 14px;
   font-weight: 700;
   line-height: 1.35;
@@ -131,7 +134,7 @@ textarea.title {
   overflow: hidden;
   background: transparent;
   color: inherit;
-  font-family: inherit;
+  font-family: var(--title-font);
   user-select: text;
 }
 textarea.title::placeholder { color: #B89A80; font-weight: 500; }
