@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, screen, Menu } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load, save, normalize } from './store.js';
@@ -76,6 +76,19 @@ function placeHandle() {
   win.setBounds({ x, y, width: HANDLE_W, height: HANDLE_H });
 }
 
+// 擋掉會讓視窗失控的快捷鍵: 縮放(會跟整體大小設定不同步)、重新整理、關閉視窗(不經確認與存檔)
+// 開發模式(未打包)保留 Ctrl+Shift+I 開開發者工具
+function blockShortcuts(e, input) {
+  if (input.type !== 'keyDown' || !(input.control || input.meta)) return;
+  const k = String(input.key).toLowerCase();
+  if (input.shift && k === 'i') {
+    e.preventDefault();
+    if (!app.isPackaged) win.webContents.toggleDevTools();
+    return;
+  }
+  if (['=', '+', '-', '_', '0', 'r', 'w'].includes(k)) e.preventDefault();
+}
+
 function createWindow() {
   state = load(dataFile);
   scalePct = isNum(state.settings.scale) ? Math.min(150, Math.max(70, state.settings.scale)) : 100;
@@ -107,7 +120,11 @@ function createWindow() {
   });
   win.webContents.on('did-finish-load', () => {
     win.webContents.setZoomFactor(scalePct / 100);
+    win.webContents.setVisualZoomLevelLimits(1, 1); // 觸控板捏合縮放
   });
+  win.webContents.on('before-input-event', blockShortcuts);
+  // Ctrl+滾輪縮放: 一律拉回設定的整體大小
+  win.webContents.on('zoom-changed', () => win.webContents.setZoomFactor(scalePct / 100));
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
   if (state.ui.collapsed === true) applyCollapsed(true);
   // 定期重新宣告置頂, 避免被其他置頂視窗蓋過
@@ -236,6 +253,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.whenReady().then(() => {
+    Menu.setApplicationMenu(null); // 拿掉預設選單(Ctrl+W 關閉、Ctrl+R 重新整理、縮放等快捷鍵)
     dataFile = path.join(app.getPath('userData'), 'data.json');
     createWindow();
     if (app.isPackaged) {

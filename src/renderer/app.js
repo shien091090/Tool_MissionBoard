@@ -194,6 +194,8 @@ document.addEventListener('mousemove', (e) => {
   mouse = { x: e.clientX, y: e.clientY };
   refreshHit();
 });
+// Ctrl+滾輪不縮放頁面(整體大小只由設定控制, main 也會把縮放拉回來)
+window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 document.documentElement.addEventListener('mouseleave', () => {
   mouse = null;
   if (!document.body.dataset.capturing) setIgnore(true);
