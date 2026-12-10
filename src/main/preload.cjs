@@ -1,1 +1,12 @@
-// 預留: 後續 Task 在此以 contextBridge 暴露 IPC API
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('taskboard', {
+  load: () => ipcRenderer.invoke('tb:load'),
+  save: (state) => ipcRenderer.invoke('tb:save', state),
+  setIgnoreMouse: (ignore) => ipcRenderer.send('tb:setIgnoreMouse', ignore),
+  moveBy: (dx, dy) => ipcRenderer.send('tb:moveBy', dx, dy),
+  setCollapsed: (collapsed) => ipcRenderer.send('tb:setCollapsed', collapsed),
+  setScale: (pct) => ipcRenderer.send('tb:setScale', pct),
+  setAutoStart: (on) => ipcRenderer.send('tb:setAutoStart', on),
+  quit: () => ipcRenderer.send('tb:quit'),
+});

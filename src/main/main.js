@@ -1,17 +1,66 @@
-import { app, BrowserWindow, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load, save } from './store.js';
+import { clampToDisplays, nearestEdge } from './geometry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const WIDTH = 340;
+const BASE_WIDTH = 340;
+const HANDLE_W = 48;
+const HANDLE_H = 140;
+const MIN_HEIGHT = 200;
+const PERSIST_DELAY_MS = 300;
+
+let win = null;
+let state = null;
+let dataFile = null;
+let pending = false; // 記憶體中的狀態尚未成功寫入磁碟
+let persistTimer = null;
+let scalePct = 100;
+let collapsed = false;
+let expandedBounds = null; // 收合前(或收合中)展開狀態的視窗位置與大小
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const scaledWidth = () => Math.round((BASE_WIDTH * scalePct) / 100);
+
+function flush() {
+  if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+  if (!pending || !state) return;
+  try {
+    save(dataFile, state);
+    pending = false;
+  } catch (err) {
+    console.error('save failed', err);
+  }
+}
+
+function displayFor(bounds) {
+  return screen.getDisplayMatching(bounds);
+}
+
+function heightFor(x, y, width) {
+  const { workArea } = displayFor({ x, y, width, height: MIN_HEIGHT });
+  return Math.max(MIN_HEIGHT, workArea.y + workArea.height - y);
+}
+
+function schedulePersistPos() {
+  pending = true;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(flush, PERSIST_DELAY_MS);
+}
 
 function createWindow() {
-  const { workArea } = screen.getPrimaryDisplay();
-  const win = new BrowserWindow({
-    width: WIDTH,
-    height: workArea.height,
-    x: workArea.x + workArea.width - WIDTH,
-    y: workArea.y,
+  state = load(dataFile);
+  scalePct = isNum(state.settings.scale) ? Math.min(150, Math.max(70, state.settings.scale)) : 100;
+  const width = scaledWidth();
+  const displays = screen.getAllDisplays();
+  const primaryIndex = Math.max(0, displays.findIndex((d) => d.id === screen.getPrimaryDisplay().id));
+  const pos = clampToDisplays(state.ui.pos, width, displays, primaryIndex);
+  const height = heightFor(pos.x, pos.y, width);
+  expandedBounds = { x: pos.x, y: pos.y, width, height };
+
+  win = new BrowserWindow({
+    ...expandedBounds,
     transparent: true,
     frame: false,
     skipTaskbar: true,
@@ -24,12 +73,106 @@ function createWindow() {
     },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.webContents.on('did-finish-load', () => {
+    win.webContents.setZoomFactor(scalePct / 100);
+  });
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  if (state.ui.collapsed === true) applyCollapsed(true);
   // 定期重新宣告置頂, 避免被其他置頂視窗蓋過
   setInterval(() => {
-    if (!win.isDestroyed()) win.moveTop();
+    if (win && !win.isDestroyed()) win.moveTop();
   }, 5000);
 }
 
-app.whenReady().then(createWindow);
+function applyCollapsed(on) {
+  if (!win || win.isDestroyed()) return;
+  collapsed = on;
+  state.ui.collapsed = on;
+  if (on) {
+    const cur = win.getBounds();
+    expandedBounds = { ...cur };
+    const { workArea } = displayFor(cur);
+    const side = nearestEdge(cur, workArea);
+    const x = side === 'left' ? workArea.x : workArea.x + workArea.width - HANDLE_W;
+    win.setBounds({ x, y: cur.y, width: HANDLE_W, height: HANDLE_H });
+  } else {
+    const width = scaledWidth();
+    const { workArea } = displayFor(win.getBounds());
+    const x = Math.min(expandedBounds.x, workArea.x + workArea.width - width);
+    const y = expandedBounds.y;
+    win.setBounds({ x: Math.max(workArea.x, x), y, width, height: heightFor(x, y, width) });
+  }
+  state.ui.pos = { x: expandedBounds.x, y: expandedBounds.y };
+  pending = true;
+  flush();
+}
+
+ipcMain.handle('tb:load', () => state);
+
+ipcMain.handle('tb:save', (_e, incoming) => {
+  if (incoming === null || typeof incoming !== 'object' || Array.isArray(incoming)) return;
+  const prevUi = state.ui;
+  state = { ...incoming, ui: { ...(incoming.ui || {}), pos: prevUi.pos, collapsed: collapsed } };
+  pending = true;
+  flush();
+});
+
+ipcMain.on('tb:setIgnoreMouse', (_e, ignore) => {
+  if (typeof ignore !== 'boolean' || !win || win.isDestroyed()) return;
+  if (ignore) win.setIgnoreMouseEvents(true, { forward: true });
+  else win.setIgnoreMouseEvents(false);
+});
+
+ipcMain.on('tb:moveBy', (_e, dx, dy) => {
+  if (!isNum(dx) || !isNum(dy) || !win || win.isDestroyed()) return;
+  const b = win.getBounds();
+  if (collapsed) {
+    // 收合時把手固定貼邊, 只允許上下移動
+    const y = b.y + Math.round(dy);
+    win.setPosition(b.x, y);
+    expandedBounds = { ...expandedBounds, y };
+    state.ui.pos = { x: expandedBounds.x, y };
+  } else {
+    const x = b.x + Math.round(dx);
+    const y = b.y + Math.round(dy);
+    win.setBounds({ x, y, width: b.width, height: heightFor(x, y, b.width) });
+    expandedBounds = { ...expandedBounds, x, y };
+    state.ui.pos = { x, y };
+  }
+  schedulePersistPos();
+});
+
+ipcMain.on('tb:setCollapsed', (_e, on) => {
+  if (typeof on !== 'boolean' || on === collapsed) return;
+  applyCollapsed(on);
+});
+
+ipcMain.on('tb:setScale', (_e, pct) => {
+  if (!isNum(pct) || !win || win.isDestroyed()) return;
+  scalePct = Math.min(150, Math.max(70, pct));
+  win.webContents.setZoomFactor(scalePct / 100);
+  if (collapsed) return; // 收合中先記住, 展開時套用
+  const b = win.getBounds();
+  const width = scaledWidth();
+  const { workArea } = displayFor(b);
+  const x = Math.min(b.x, workArea.x + workArea.width - width);
+  win.setBounds({ x, y: b.y, width, height: heightFor(x, b.y, width) });
+  expandedBounds = { x, y: b.y, width, height: win.getBounds().height };
+  state.ui.pos = { x, y: b.y };
+  schedulePersistPos();
+});
+
+ipcMain.on('tb:setAutoStart', (_e, on) => {
+  if (typeof on !== 'boolean') return;
+  app.setLoginItemSettings({ openAtLogin: on });
+});
+
+ipcMain.on('tb:quit', () => app.quit());
+
+app.on('before-quit', flush);
+app.whenReady().then(() => {
+  dataFile = path.join(app.getPath('userData'), 'data.json');
+  createWindow();
+});
 app.on('window-all-closed', () => app.quit());
