@@ -22,6 +22,7 @@ let collapsedEdge = null; // 收合時貼的螢幕邊緣: 'left' | 'right'; 展�
 let expandedBounds = null; // 收合前(或收合中)展開狀態的視窗位置與大小(不含額外寬度)
 let extraCss = 0; // 彈出視窗需要的額外寬度(CSS px)
 let extraSide = 'left'; // 額外寬度加在哪一側: 'left' 右緣不動 / 'right' 左緣不動(板子靠螢幕左緣時)
+let topTimer = null; // 定期重新宣告置頂的計時器
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const scaledWidth = () => Math.round((BASE_WIDTH * scalePct) / 100);
@@ -76,6 +77,22 @@ function placeHandle() {
   win.setBounds({ x, y, width: HANDLE_W, height: HANDLE_H });
 }
 
+// 螢幕拔掉、解析度改變、重複開啟時: 把視窗拉回看得到的螢幕上
+function ensureOnScreen() {
+  if (!win || win.isDestroyed() || !expandedBounds) return;
+  const displays = screen.getAllDisplays();
+  const primaryIndex = Math.max(0, displays.findIndex((d) => d.id === screen.getPrimaryDisplay().id));
+  const pos = clampToDisplays({ x: expandedBounds.x, y: expandedBounds.y }, scaledWidth(), displays, primaryIndex);
+  const moved = pos.x !== expandedBounds.x || pos.y !== expandedBounds.y;
+  expandedBounds = { ...expandedBounds, ...pos };
+  if (collapsed) placeHandle();
+  else layoutWindow();
+  if (moved) {
+    state.ui.pos = { ...pos };
+    schedulePersistPos();
+  }
+}
+
 // 擋掉會讓視窗失控的快捷鍵: 縮放(會跟整體大小設定不同步)、重新整理、關閉視窗(不經確認與存檔)
 // 開發模式(未打包)保留 Ctrl+Shift+I 開開發者工具
 function blockShortcuts(e, input) {
@@ -127,9 +144,11 @@ function createWindow() {
   win.webContents.on('zoom-changed', () => win.webContents.setZoomFactor(scalePct / 100));
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
   if (state.ui.collapsed === true) applyCollapsed(true);
-  // 定期重新宣告置頂, 避免被其他置頂視窗蓋過
-  setInterval(() => {
-    if (win && !win.isDestroyed()) win.moveTop();
+  // 定期重新宣告置頂, 避免被其他置頂視窗蓋過(全螢幕程式等可能把置頂層級拿掉)
+  topTimer = setInterval(() => {
+    if (!win || win.isDestroyed()) return;
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.moveTop();
   }, 5000);
 }
 
@@ -248,14 +267,27 @@ ipcMain.on('tb:setAutoStart', (_e, on) => {
 
 ipcMain.on('tb:quit', () => app.quit());
 
-app.on('before-quit', flush);
+app.on('before-quit', () => {
+  clearInterval(topTimer);
+  topTimer = null;
+  flush();
+});
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // 再開一次程式: 不另開視窗, 把現有的板子拉回看得到的地方並移到最上層
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) return;
+    win.show();
+    ensureOnScreen();
+    win.moveTop();
+  });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null); // 拿掉預設選單(Ctrl+W 關閉、Ctrl+R 重新整理、縮放等快捷鍵)
     dataFile = path.join(app.getPath('userData'), 'data.json');
     createWindow();
+    screen.on('display-removed', ensureOnScreen);
+    screen.on('display-metrics-changed', ensureOnScreen);
     if (app.isPackaged) {
       app.setLoginItemSettings({ openAtLogin: state.settings.autoStart !== false });
     }
