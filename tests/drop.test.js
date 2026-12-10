@@ -87,3 +87,13 @@ test('hidden tasks move with block, keep fields, input not mutated', () => {
   expect(r.tasks[2]).toMatchObject({ parentId: 'b', ...h });
   expect(s).toEqual(copy);
 });
+
+test('between into a child as parent is no-op (never depth 3)', () => {
+  const s = st(mk('a'), mk('a1', 'a'), mk('b'));
+  expect(applyDrop(s, 'b', { kind: 'between', parentId: 'a1', beforeId: null })).toBe(s);
+});
+
+test('between top level before an orphan child is no-op', () => {
+  const s = st(mk('x', 'gone'), mk('b'));
+  expect(applyDrop(s, 'b', { kind: 'between', parentId: null, beforeId: 'x' })).toBe(s);
+});

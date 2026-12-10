@@ -35,11 +35,14 @@ export function applyDrop(state, dragId, target) {
     const before = rest.find(t => t.id === beforeId);
     if (!before) return state;
     const blockHead = before.parentId ?? before.id;
-    return done(insertAt(rest, rest.findIndex(t => t.id === blockHead), moved));
+    const headIdx = rest.findIndex(t => t.id === blockHead);
+    if (headIdx < 0) return state;
+    return done(insertAt(rest, headIdx, moved));
   }
 
   if (kidIds.has(parentId)) return state;
-  if (!rest.some(t => t.id === parentId)) return state;
+  const parentTask = rest.find(t => t.id === parentId);
+  if (!parentTask || parentTask.parentId != null) return state;
   const moved = [drag, ...kids].map(t => ({ ...t, parentId }));
   if (beforeId == null) {
     let last = -1;
