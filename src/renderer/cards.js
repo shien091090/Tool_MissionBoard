@@ -165,9 +165,14 @@ function submitAdder() {
 
 // ---------- 小卡 ----------
 
+// 收合中的主任務: 底下有剛回來(帶紅點)的子任務時, 主任務卡也亮紅點(子任務看不到, 滑不過去)
+function hasNewHiddenKid(state, view, id) {
+  return view.collapsed.has(id) && state.tasks.some((c) => c.parentId === id && c.isNew && c.hiddenUntil == null);
+}
+
 function cardSig(row, state, view) {
   const t = row.task;
-  return JSON.stringify([t.title, row.depth, stageOf(t, view.now), t.isNew,
+  return JSON.stringify([t.title, row.depth, stageOf(t, view.now), t.isNew, hasNewHiddenKid(state, view, t.id),
     hasChildren(state, t.id), state.tasks.filter((c) => c.parentId === t.id).length,
     view.collapsed.has(t.id), editing?.id === t.id]);
 }
@@ -233,10 +238,9 @@ function buildRow(row, state, view) {
   growth.addEventListener('dblclick', () => H.onResetGrowth?.(t.id));
   card.appendChild(growth);
 
-  if (t.isNew) {
-    card.appendChild(el('span', 'dot'));
-    card.addEventListener('mouseenter', () => H.onClearNew?.(t.id));
-  }
+  if (t.isNew || (isMain && hasNewHiddenKid(state, view, t.id))) card.appendChild(el('span', 'dot'));
+  // 主任務卡上「子任務的紅點」不在這裡消: 展開後子任務各自帶紅點, 滑過子任務才消
+  if (t.isNew) card.addEventListener('mouseenter', () => H.onClearNew?.(t.id));
   card.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     showMenu(t.id, e.clientX, e.clientY);
