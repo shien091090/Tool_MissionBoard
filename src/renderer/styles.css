@@ -1,25 +1,352 @@
+/* 字體 @font-face 在 assets/fonts/fonts.css(Google Fonts 分割檔, 依字元範圍按需載入) */
+:root {
+  --cream: #FFF8EE;
+  --wood: #A86B3F;
+  --brown: #7A4E2D;
+  --tomato: #D9583B;
+  --tomato-dark: #B0452B;
+  --yellow: #FFD66B;
+  --ink: #4A2E1A;
+  --col: 300px;      /* 小卡欄寬 */
+  --edge-r: 16px;    /* 小卡欄距視窗右緣 */
+  --edge-l: 24px;    /* 左側留給陰影 */
+  --card-shadow: 0 8px 14px rgba(0, 0, 0, .25);
+}
+
 html, body {
   margin: 0;
+  height: 100%;
   background: transparent;
   overflow: hidden;
   user-select: none;
 }
-.pill {
+body {
+  font-family: 'Zen Maru Gothic', 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+  color: var(--ink);
+}
+button { font: inherit; color: inherit; }
+
+.board {
   position: absolute;
-  top: 12px;
-  right: 12px;
-  padding: 8px 22px;
-  background: #A86B3F;
-  color: #FFF8EE;
-  border: 2.5px solid #7A4E2D;
-  border-radius: 18px;
-  box-shadow: 0 3px 0 #7A4E2D;
-  font-size: 16px;
-  font-weight: bold;
-  font-family: sans-serif;
+  top: 0;
+  right: 0;
+  width: 340px;
+  max-height: 100vh;
+  box-sizing: border-box;
+  padding: 12px 0 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* ---------- 共用小按鈕 ---------- */
+.ib {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #8A6446;
   cursor: pointer;
 }
-.pill:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #7A4E2D;
+.ib:hover { background: rgba(168, 107, 63, .14); }
+.ib-light { color: #FFF1DC; }
+.ib-light:hover { background: rgba(255, 248, 238, .18); }
+.ib-add {
+  background: var(--yellow);
+  color: var(--ink);
+  border: 2px solid var(--brown);
+  border-radius: 50%;
 }
+.ib-add:hover { background: #FFE08F; }
+
+/* ---------- 膠囊鈕 ---------- */
+.pill {
+  flex: none;
+  margin-right: var(--edge-r);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 5px 14px;
+  background: var(--wood);
+  border: 2.5px solid var(--brown);
+  border-radius: 18px;
+  box-shadow: 0 3px 0 var(--brown);
+  cursor: grab;
+}
+.pill:active { cursor: grabbing; }
+.pill-label { font-size: 14px; font-weight: 900; color: var(--cream); }
+.pill-count {
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 16px;
+  background: var(--cream);
+  color: var(--brown);
+  border-radius: 8px;
+  padding: 0 7px;
+  margin-right: 4px;
+}
+
+/* ---------- 小卡共用排版(新增框與小卡的名稱區寬度相同) ---------- */
+.card, .adder {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  border: 2.5px solid var(--brown);
+  border-radius: 14px;
+  position: relative;
+}
+.title-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 3px 0 3px 4px;
+}
+.title {
+  display: block;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+textarea.title {
+  box-sizing: border-box;
+  height: 18.9px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  user-select: text;
+}
+textarea.title::placeholder { color: #B89A80; font-weight: 500; }
+textarea.editor { border-radius: 4px; box-shadow: 0 0 0 2px var(--yellow); background: #FFFDF6; }
+.text-meter {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  visibility: hidden;
+  white-space: pre-wrap;
+  padding: 0;
+  border: 0;
+}
+
+/* ---------- 新增輸入框 ---------- */
+.adder {
+  flex: none;
+  width: var(--col);
+  margin: 8px var(--edge-r) 0 0;
+  background: #FFFFFF;
+  box-shadow: 0 3px 0 var(--brown), var(--card-shadow);
+}
+.adder[hidden] { display: none; }
+.adder-label {
+  flex: none;
+  width: 46px;        /* = 把手 20 + 間距 4 + 勾選框 22 */
+  text-align: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--tomato-dark);
+  white-space: nowrap;
+}
+.adder-tail {
+  flex: none;
+  width: 66px;        /* = 鬧鐘 28 + 間距 4 + 成長圖示 34 */
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.ib-enter { width: 30px; height: 30px; }
+
+/* ---------- 任務列與捲動 ---------- */
+.list-wrap {
+  position: relative;
+  align-self: stretch;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.list {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 10px var(--edge-r) 18px var(--edge-l);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.list::-webkit-scrollbar { display: none; }
+.list.fade {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 60px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 60px), transparent 100%);
+}
+.more {
+  position: absolute;
+  bottom: 8px;
+  left: calc(var(--edge-l) + var(--col) / 2);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 12px;
+  background: var(--yellow);
+  border: 2px solid var(--brown);
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.more[hidden] { display: none; }
+
+/* ---------- 小卡 ---------- */
+.row {
+  position: relative;
+  flex: none;
+  width: var(--col);
+}
+.row.child { width: calc(var(--col) - 22px); }
+.curve {
+  position: absolute;
+  left: -12px;
+  top: -8px;
+  width: 10px;
+  height: 30px;
+  border-left: 3px solid #C29A76;
+  border-bottom: 3px solid #C29A76;
+  border-bottom-left-radius: 8px;
+}
+.card {
+  background: var(--cream);
+  box-shadow: 0 3px 0 var(--brown), var(--card-shadow);
+}
+.card.main { background: #FCEBD2; }
+.card.main .title { font-weight: 900; }
+.card.child {
+  background: #FFFFFF;
+  border-color: #A07856;
+  box-shadow: 0 3px 0 #A07856, var(--card-shadow);
+}
+.card.child .title { font-size: 13px; font-weight: 500; }
+.card.new {
+  border-color: var(--tomato);
+  box-shadow: 0 3px 0 var(--tomato-dark), var(--card-shadow);
+  animation: bob 1.6s ease-in-out infinite;
+}
+.handle { width: 20px; color: #C29A76; cursor: grab; }
+.chev { position: relative; width: 22px; color: var(--wood); }
+.chev .badge {
+  position: absolute;
+  right: -7px;
+  bottom: -3px;
+  min-width: 8px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--wood);
+  color: var(--cream);
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 14px;
+  text-align: center;
+}
+.check-slot { flex: none; display: inline-flex; width: 22px; justify-content: center; }
+.cb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 2.5px solid #8A5A36;
+  border-radius: 7px;
+  background: #FFFFFF;
+  cursor: pointer;
+}
+.cb:hover { background: #FFF1C9; }
+.growth {
+  width: 34px;
+  height: 34px;
+  background: #FCEBD2;
+  border: 2px solid #E0B98F;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.growth:hover { background: #FCE3C2; }
+.growth img { width: 26px; height: 26px; object-fit: contain; pointer-events: none; }
+.dot {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--tomato);
+  border: 2px solid var(--cream);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+/* ---------- 隱藏中按鈕 ---------- */
+.hidden-btn {
+  flex: none;
+  margin: 2px var(--edge-r) 0 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: #6B4A33;
+  color: #FFF1DC;
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 3px 0 var(--ink);
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.hidden-btn:hover { background: #7A5640; }
+
+/* ---------- 右鍵選單 ---------- */
+.menu {
+  position: fixed;
+  z-index: 10;
+  min-width: 96px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  background: var(--cream);
+  border: 2.5px solid var(--brown);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--brown), var(--card-shadow);
+}
+.menu-item {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.menu-item:hover { background: #FCE3C2; }
+.menu-item.danger { color: var(--tomato-dark); }

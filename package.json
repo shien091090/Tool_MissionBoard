@@ -8,7 +8,8 @@
   },
   "scripts": {
     "start": "electron .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "snapshot": "electron tools/snapshot.cjs"
   },
   "keywords": [],
   "author": "",
