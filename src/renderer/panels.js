@@ -314,7 +314,8 @@ function syncSettings() {
   const { el } = cur;
   for (const key of ['scale', 'opacity']) {
     const input = el.querySelector(`[data-key="${key}"]`);
-    if (document.activeElement !== input || input.value !== String(st[key])) input.value = String(st[key]);
+    // 正在拖(滑桿有焦點)的那個不要被 state 蓋掉, 不然重畫時滑桿會跳回去
+    if (document.activeElement !== input && input.value !== String(st[key])) input.value = String(st[key]);
     el.querySelector(`[data-for="${key}"]`).textContent = `${input.value}%`;
   }
   el.querySelector('[data-key="autoStart"]').checked = st.autoStart;

@@ -37,6 +37,7 @@ let prevStages = null;      // 上次畫面上各任務的成長階段; null = �
 const pendingAdd = [];      // 使用者剛新增的任務 id
 const pendingWake = [];     // tick 剛叫回來的任務 id
 const completing = new Set(); // 正在播完成動畫的任務 id(擋重複點擊)
+const resetting = new Set();  // 剛雙擊重置成長的任務 id: 這次重畫不播成長特效與音效
 sound.configure({ isEnabled: () => state.settings?.sound !== false });
 
 const cardOf = (id) => root.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
@@ -47,6 +48,8 @@ function playEffects(now) {
     prevStages, nextStages, added: pendingAdd.splice(0), woke: pendingWake.splice(0),
   });
   prevStages = nextStages;
+  plan.evolve = plan.evolve.filter((id) => !resetting.has(id));
+  resetting.clear();
   const visible = !document.body.dataset.view; // 收合成把手時看不到小卡
   if (visible) {
     for (const id of plan.add) fx.add(cardOf(id));
@@ -134,7 +137,11 @@ export const handlers = {
   },
   onRename(id, title) { dispatch((s) => renameTask(s, id, title)); },
   onDelete(id) { collapsedMains.delete(id); dispatch((s) => deleteTask(s, id)); },
-  onResetGrowth(id) { dispatch((s) => mapTask(s, id, (t) => resetGrowth(t, Date.now()))); },
+  onResetGrowth(id) {
+    resetting.add(id);
+    dispatch((s) => mapTask(s, id, (t) => resetGrowth(t, Date.now())));
+    resetting.delete(id); // 沒有真的重畫(例如拖曳中延後)時也不要留到之後
+  },
   onClearNew(id) { dispatch((s) => clearNew(s, id)); },
   onToggleExpand(id) {
     if (collapsedMains.has(id)) collapsedMains.delete(id);
