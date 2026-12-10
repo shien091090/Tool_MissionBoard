@@ -4,6 +4,7 @@ import {
 } from '../core/model.js';
 import { resetGrowth } from '../core/growth.js';
 import { renderStack } from './cards.js';
+import { attachDrag } from './dragdrop.js';
 
 const TICK_MS = 15_000;
 const SAVE_DELAY_MS = 300;
@@ -16,6 +17,12 @@ const root = document.getElementById('board');
 let state = emptyState();
 let saveTimer = null;
 const collapsedMains = new Set(); // 收合中的主任務 id, 只存在記憶體(預設展開)
+let renderPending = false;         // 拖曳中先不重畫, 放開後補畫
+const drag = attachDrag(root, () => state, (fn) => dispatch(fn), {
+  collapsed: collapsedMains,
+  onRefreshHit: () => refreshHit(),
+  onEnd: () => { if (renderPending) render(); },
+});
 
 export function getState() {
   return state;
@@ -30,6 +37,8 @@ export function dispatch(fn) {
 }
 
 export function render() {
+  if (drag.isDragging()) { renderPending = true; return; }
+  renderPending = false;
   renderStack(root, state, handlers, { now: Date.now(), collapsed: collapsedMains });
   refreshHit();
 }
@@ -48,7 +57,7 @@ function flushSave() {
 
 const mapTask = (s, id, f) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? f(t) : t)) });
 
-// 之後的 Task 接手的 handler: onCollapse / onOpenSettings / onAlarm / onOpenHidden / onDragStart
+// 之後的 Task 接手的 handler: onCollapse / onOpenSettings / onAlarm / onOpenHidden
 export const handlers = {
   onAdd(title) { dispatch((s) => addTask(s, title, Date.now())); },
   onComplete(id, _cardEl) { dispatch((s) => completeTask(s, id, Date.now())); },
@@ -70,7 +79,7 @@ export const handlers = {
   onOpenSettings() {},                              // Task 10
   onAlarm(_taskId, _cardEl) {},                     // Task 9
   onOpenHidden() {},                                // Task 10
-  onDragStart(_taskId, _cardEl, _pointerEvent) {},  // Task 8
+  onDragStart(taskId, cardEl, pointerEvent) { drag.start(taskId, cardEl, pointerEvent); },
   // 版面變了但游標沒動(關選單、關新增框、拖曳結束…)時重算滑鼠穿透
   onRefreshHit() { refreshHit(); },
 };

@@ -353,3 +353,51 @@ textarea.editor { border-radius: 4px; box-shadow: 0 0 0 2px var(--yellow); backg
 }
 .menu-item:hover { background: #FCE3C2; }
 .menu-item.danger { color: var(--tomato-dark); }
+
+/* ---------- 拖曳 ---------- */
+.handle { touch-action: none; }
+body[data-dragging], body[data-dragging] * { cursor: grabbing !important; }
+.row.lifting { z-index: 5; opacity: .75; } /* 半透明: 看得到底下的目標卡 */
+.row.lifting .card {
+  animation: none;
+  transform: scale(1.03);
+  transition: transform .12s ease-out;
+  box-shadow: 0 3px 0 var(--brown), 0 16px 24px rgba(0, 0, 0, .35);
+}
+/* 要疊上去當子任務時: 往右縮排並縮小, 露出底下的目標卡 */
+.row.lifting.as-child .card { transform: translateX(22px) scale(.92); }
+.row.lifting .card.child { box-shadow: 0 3px 0 #A07856, 0 16px 24px rgba(0, 0, 0, .35); }
+.card.drop-onto {
+  border-style: dashed;
+  border-color: var(--tomato);
+  background: #FCE3C2;
+  box-shadow: 0 3px 0 var(--tomato-dark), var(--card-shadow);
+}
+.drop-line {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 0;
+  pointer-events: none;
+}
+.drop-line[hidden] { display: none; }
+.drop-bar {
+  flex: 1;
+  height: 4px;
+  margin-left: 4px;
+  background: var(--yellow);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1.5px var(--brown);
+}
+.drop-text {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--yellow);
+  white-space: nowrap;
+  margin-right: 4px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: var(--brown);
+}
