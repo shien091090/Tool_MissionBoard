@@ -38,6 +38,11 @@ export function demoApi(variant) {
     moveBy() {},
     setCollapsed() {},
     setScale() {},
+    // 示範模式無法真的加寬視窗: 記下最後一次要求的寬度與呼叫紀錄, 截圖時用 --width 模擬
+    setExtraWidth(px) {
+      window.__extraWidth = px;
+      (window.__extraWidthCalls ||= []).push(px);
+    },
     setAutoStart() {},
     quit() {},
   };

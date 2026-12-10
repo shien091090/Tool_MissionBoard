@@ -13,3 +13,8 @@ export function nearestEdge(b, workArea) {
   const center = b.x + b.width / 2;
   return center < workArea.x + workArea.width / 2 ? 'left' : 'right';
 }
+
+// 視窗改成 width 寬, 右緣不動(往左加寬或還原)
+export function widenLeft(bounds, width) {
+  return { x: bounds.x + bounds.width - width, y: bounds.y, width, height: bounds.height };
+}

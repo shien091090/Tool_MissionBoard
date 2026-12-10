@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load, save, normalize } from './store.js';
-import { clampToDisplays, nearestEdge } from './geometry.js';
+import { clampToDisplays, nearestEdge, widenLeft } from './geometry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BASE_WIDTH = 340;
@@ -18,10 +18,12 @@ let pending = false; // 記憶體中的狀態尚未成功寫入磁碟
 let persistTimer = null;
 let scalePct = 100;
 let collapsed = false;
-let expandedBounds = null; // 收合前(或收合中)展開狀態的視窗位置與大小
+let expandedBounds = null; // 收合前(或收合中)展開狀態的視窗位置與大小(不含額外寬度)
+let extraCss = 0; // 彈出視窗需要的額外寬度(CSS px), 往左加寬、右緣不動
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const scaledWidth = () => Math.round((BASE_WIDTH * scalePct) / 100);
+const extraScreen = () => Math.round((extraCss * scalePct) / 100);
 
 function flush() {
   if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
@@ -93,7 +95,13 @@ function applyCollapsed(on) {
   collapsed = on;
   state.ui.collapsed = on;
   if (on) {
-    const cur = win.getBounds();
+    let cur = win.getBounds();
+    if (extraCss) {
+      // 收合前先拿掉額外寬度, 記住的是原本的小卡欄位置
+      const base = scaledWidth();
+      cur = { ...cur, x: cur.x + cur.width - base, width: base };
+      extraCss = 0;
+    }
     expandedBounds = { ...cur };
     const { workArea } = displayFor(cur);
     const side = nearestEdge(cur, workArea);
@@ -141,8 +149,9 @@ ipcMain.on('tb:moveBy', (_e, dx, dy) => {
     const x = b.x + Math.round(dx);
     const y = b.y + Math.round(dy);
     win.setBounds({ x, y, width: b.width, height: heightFor(x, y, b.width) });
-    expandedBounds = { ...expandedBounds, x, y };
-    state.ui.pos = { x, y };
+    const baseX = x + extraScreen(); // 存的是小卡欄的位置, 不含額外寬度
+    expandedBounds = { ...expandedBounds, x: baseX, y };
+    state.ui.pos = { x: baseX, y };
   }
   schedulePersistPos();
 });
@@ -154,17 +163,28 @@ ipcMain.on('tb:setCollapsed', (_e, on) => {
 
 ipcMain.on('tb:setScale', (_e, pct) => {
   if (!isNum(pct) || !win || win.isDestroyed()) return;
+  const baseWas = scaledWidth(); // 縮放前小卡欄寬(不含額外寬度)
   scalePct = Math.min(150, Math.max(70, pct));
   win.webContents.setZoomFactor(scalePct / 100);
   if (collapsed) return; // 收合中先記住, 展開時套用
   const b = win.getBounds();
+  const baseX0 = b.x + b.width - baseWas; // 縮放前小卡欄的左緣
   const width = scaledWidth();
   const { workArea } = displayFor(b);
-  const x = Math.min(b.x, workArea.x + workArea.width - width);
-  win.setBounds({ x, y: b.y, width, height: heightFor(x, b.y, width) });
+  const x = Math.min(baseX0, workArea.x + workArea.width - width);
+  const total = width + extraScreen();
+  win.setBounds({ x: x - extraScreen(), y: b.y, width: total, height: heightFor(x, b.y, width) });
   expandedBounds = { x, y: b.y, width, height: win.getBounds().height };
   state.ui.pos = { x, y: b.y };
   schedulePersistPos();
+});
+
+// 彈出視窗(鬧鐘選單、時鐘、設定卡)需要空間時, 視窗往左加寬 px(CSS px × 縮放), 右緣不動; 0 = 還原
+ipcMain.on('tb:setExtraWidth', (_e, px) => {
+  if (!isNum(px) || px < 0 || px > 600 || !win || win.isDestroyed()) return;
+  if (collapsed) return;
+  extraCss = Math.round(px);
+  win.setBounds(widenLeft(win.getBounds(), scaledWidth() + extraScreen()));
 });
 
 ipcMain.on('tb:setAutoStart', (_e, on) => {

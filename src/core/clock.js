@@ -29,3 +29,20 @@ export function resolveClockTime({ h12, m, pm }, now) {
   if (d.getTime() <= now) d.setDate(d.getDate() + 1);
   return d.getTime();
 }
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// 12 小時制 hh:mm(補零)
+export function formatHM(h12, m) {
+  return `${pad2(h12)}:${pad2(m)}`;
+}
+
+// 「今天/明天 上午/下午 hh:mm 回來」: 讓「已過的時間 → 明天」看得見
+export function returnLabel(target, now) {
+  const t = new Date(target);
+  const n = new Date(now);
+  const sameDay = t.getFullYear() === n.getFullYear() && t.getMonth() === n.getMonth()
+    && t.getDate() === n.getDate();
+  const c = nowToClock(target);
+  return `${sameDay ? '今天' : '明天'} ${c.pm ? '下午' : '上午'} ${formatHM(c.h12, c.m)} 回來`;
+}

@@ -401,3 +401,78 @@ body[data-dragging], body[data-dragging] * { cursor: grabbing !important; }
   border-radius: 8px;
   background: var(--brown);
 }
+
+/* ---------- 鬧鐘選單與指定時間時鐘(麵包坊配色) ---------- */
+.alarm-menu, .clock-pop {
+  position: fixed;
+  z-index: 12;
+  box-sizing: border-box;
+}
+.alarm-menu {
+  width: 150px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--cream);
+  border: 2.5px solid var(--brown);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--brown), var(--card-shadow);
+}
+.alarm-item {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.alarm-item:hover { background: #FCE3C2; }
+.alarm-item.pick { background: var(--yellow); font-weight: 900; }
+.alarm-item.pick:hover { background: #FFCB45; }
+
+.clock-pop {
+  width: 300px;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--cream);
+  border: 3px solid var(--brown);
+  border-radius: 20px;
+  box-shadow: 0 3px 0 var(--brown), 0 12px 26px rgba(0, 0, 0, .3);
+}
+.clock-head { font-size: 15px; font-weight: 900; }
+.clock-body { display: flex; align-items: center; gap: 12px; }
+.clock-face { width: 196px; height: 196px; flex: none; touch-action: none; cursor: grab; }
+.clock-face.dragging { cursor: grabbing; }
+.clock-face .face { fill: #FFFFFF; stroke: var(--tomato-dark); stroke-width: 3; }
+.clock-face .num {
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+  font-size: 21px; font-weight: 700; text-anchor: middle; fill: var(--ink);
+}
+.clock-face .hand-h { stroke: var(--ink); stroke-width: 9; stroke-linecap: round; }
+.clock-face .hand-m { stroke: var(--tomato-dark); stroke-width: 5; stroke-linecap: round; }
+.clock-face .knob-h { fill: var(--ink); }
+.clock-face .knob-m { fill: #FFFFFF; stroke: var(--tomato-dark); stroke-width: 4; }
+.clock-face .hub { fill: var(--cream); stroke: var(--tomato-dark); stroke-width: 2; }
+.clock-face .readout {
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei UI', sans-serif;
+  font-size: 22px; font-weight: 700; text-anchor: middle; fill: var(--ink);
+}
+.ampm { display: flex; flex-direction: column; gap: 10px; }
+.ampm-btn, .clock-cancel, .clock-ok {
+  border: 2px solid var(--tomato-dark);
+  border-radius: 14px;
+  background: transparent;
+  font-weight: 900;
+  cursor: pointer;
+}
+.ampm-btn { width: 60px; height: 42px; font-size: 15px; }
+.ampm-btn.on, .clock-ok { background: var(--tomato-dark); color: #FFFFFF; }
+.clock-when { font-family: var(--title-font); font-size: 12px; font-weight: 700; color: #8A6446; text-align: center; }
+.clock-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.clock-cancel, .clock-ok { height: 38px; padding: 0 20px; font-size: 14px; }
+.clock-cancel { border-color: #8A6446; font-weight: 700; }

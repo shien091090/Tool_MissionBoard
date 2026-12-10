@@ -5,6 +5,7 @@ import {
 import { resetGrowth } from '../core/growth.js';
 import { renderStack } from './cards.js';
 import { attachDrag } from './dragdrop.js';
+import { openAlarmMenu } from './alarm.js';
 
 const TICK_MS = 15_000;
 const SAVE_DELAY_MS = 300;
@@ -57,7 +58,7 @@ function flushSave() {
 
 const mapTask = (s, id, f) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? f(t) : t)) });
 
-// 之後的 Task 接手的 handler: onCollapse / onOpenSettings / onAlarm / onOpenHidden
+// 之後的 Task 接手的 handler: onCollapse / onOpenSettings / onOpenHidden
 export const handlers = {
   onAdd(title) { dispatch((s) => addTask(s, title, Date.now())); },
   onComplete(id, _cardEl) { dispatch((s) => completeTask(s, id, Date.now())); },
@@ -77,7 +78,12 @@ export const handlers = {
   },
   onCollapse() {},                                  // Task 10
   onOpenSettings() {},                              // Task 10
-  onAlarm(_taskId, _cardEl) {},                     // Task 9
+  onAlarm(taskId, cardEl) {
+    openAlarmMenu(cardEl, taskId, dispatch, {
+      setExtraWidth: (px) => api.setExtraWidth?.(px),
+      onRefreshHit: () => refreshHit(),
+    });
+  },
   onOpenHidden() {},                                // Task 10
   onDragStart(taskId, cardEl, pointerEvent) { drag.start(taskId, cardEl, pointerEvent); },
   // 版面變了但游標沒動(關選單、關新增框、拖曳結束…)時重算滑鼠穿透
