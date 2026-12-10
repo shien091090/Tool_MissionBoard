@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen, Menu } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { load, save, normalize } from './store.js';
+import { openStore, save, normalize } from './store.js';
 import { clampToDisplays, nearestEdge, pickSide, widenBounds } from './geometry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +22,7 @@ let collapsedEdge = null; // 收合時貼的螢幕邊緣: 'left' | 'right'; 展�
 let expandedBounds = null; // 收合前(或收合中)展開狀態的視窗位置與大小(不含額外寬度)
 let extraCss = 0; // 彈出視窗需要的額外寬度(CSS px)
 let extraSide = 'left'; // 額外寬度加在哪一側: 'left' 右緣不動 / 'right' 左緣不動(板子靠螢幕左緣時)
+let writable = true; // 讀檔失敗(檔案被鎖住)時 false: 這次執行期間不寫檔, 以免蓋掉真正的資料
 let topTimer = null; // 定期重新宣告置頂的計時器
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -31,6 +32,7 @@ const extraScreen = () => Math.round((extraCss * scalePct) / 100);
 function flush() {
   if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
   if (!pending || !state) return;
+  if (!writable) { pending = false; return; }
   try {
     save(dataFile, state);
     pending = false;
@@ -107,7 +109,9 @@ function blockShortcuts(e, input) {
 }
 
 function createWindow() {
-  state = load(dataFile);
+  const loaded = openStore(dataFile);
+  state = loaded.state;
+  writable = loaded.writable;
   scalePct = isNum(state.settings.scale) ? Math.min(150, Math.max(70, state.settings.scale)) : 100;
   const width = scaledWidth();
   const displays = screen.getAllDisplays();
