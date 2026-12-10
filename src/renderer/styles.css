@@ -1,0 +1,25 @@
+html, body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+.pill {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 8px 22px;
+  background: #A86B3F;
+  color: #FFF8EE;
+  border: 2.5px solid #7A4E2D;
+  border-radius: 18px;
+  box-shadow: 0 3px 0 #7A4E2D;
+  font-size: 16px;
+  font-weight: bold;
+  font-family: sans-serif;
+  cursor: pointer;
+}
+.pill:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #7A4E2D;
+}
