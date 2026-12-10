@@ -255,7 +255,6 @@ textarea.editor { border-radius: 4px; box-shadow: 0 0 0 2px var(--yellow); backg
 .card.new {
   border-color: var(--tomato);
   box-shadow: 0 3px 0 var(--tomato-dark), var(--card-shadow);
-  animation: bob 1.6s ease-in-out infinite;
 }
 .handle { width: 20px; color: #C29A76; cursor: grab; }
 .chev { position: relative; width: 22px; color: var(--wood); }
@@ -307,7 +306,6 @@ textarea.editor { border-radius: 4px; box-shadow: 0 0 0 2px var(--yellow); backg
   animation: pulse 1.2s ease-in-out infinite;
 }
 @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
-@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 
 /* ---------- 隱藏中按鈕 ---------- */
 .hidden-btn {
@@ -729,3 +727,48 @@ body[data-edge="left"] .tab-handle {
 .tab-handle .th-dot[hidden] { display: none; }
 body[data-edge="right"] .tab-handle .th-dot { left: -4px; right: auto; }
 body[data-edge="left"] .tab-handle .th-dot { left: auto; right: -4px; }
+
+/* ---------- 動態特效(fx.js) ---------- */
+/* 閒置時唯一常駐的動畫是紅點脈動; 其他都是一次性的 Web Animations */
+.card.completing, body[data-sliding] .board { pointer-events: none; }
+.fx-stamp {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  padding: 1px 10px;
+  border: 3px solid var(--tomato);
+  border-radius: 8px;
+  color: var(--tomato);
+  background: rgba(255, 248, 238, .75);
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-14deg);
+  box-shadow: inset 0 0 0 1.5px rgba(217, 88, 59, .35);
+}
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fx-p { position: absolute; pointer-events: none; will-change: transform, opacity; }
+.fx-star {
+  background: #FFD66B;
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  filter: drop-shadow(0 1.5px 0 #C98A1E);
+}
+.fx-smoke {
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #FFFFFF, #EFE3D3 55%, #D9C3A8);
+  box-shadow: 0 0 0 1.5px rgba(168, 107, 63, .35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot { animation: none; }
+  .settings.slide-in, .hpanel, body[data-edge] .tab-handle { animation: none; }
+}

@@ -3,6 +3,9 @@ import {
   emptyState, addTask, renameTask, deleteTask, completeTask, tick, clearNew,
 } from '../core/model.js';
 import { resetGrowth } from '../core/growth.js';
+import { stageMap, addedIds, planEffects } from '../core/effects.js';
+import { fx } from './fx.js';
+import { sound } from './sound.js';
 import { renderStack } from './cards.js';
 import { attachDrag } from './dragdrop.js';
 import { openAlarmMenu, closeAlarm } from './alarm.js';
@@ -26,7 +29,37 @@ const drag = attachDrag(root, () => state, (fn) => dispatch(fn), {
   collapsed: collapsedMains,
   onRefreshHit: () => refreshHit(),
   onEnd: () => { if (renderPending) render(); },
+  onDrop: (id) => fx.drop(cardOf(id)),
 });
+
+// ---------- 特效: 每次重畫比對前後, 一批最多每種音效一次 ----------
+let prevStages = null;      // 上次畫面上各任務的成長階段; null = 還沒畫過(啟動載入不播特效)
+const pendingAdd = [];      // 使用者剛新增的任務 id
+const pendingWake = [];     // tick 剛叫回來的任務 id
+const completing = new Set(); // 正在播完成動畫的任務 id(擋重複點擊)
+sound.configure({ isEnabled: () => state.settings?.sound !== false });
+
+const cardOf = (id) => root.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
+
+function playEffects(now) {
+  const nextStages = stageMap(state, now);
+  const plan = planEffects({
+    prevStages, nextStages, added: pendingAdd.splice(0), woke: pendingWake.splice(0),
+  });
+  prevStages = nextStages;
+  const visible = !document.body.dataset.view; // 收合成把手時看不到小卡
+  if (visible) {
+    for (const id of plan.add) fx.add(cardOf(id));
+    for (const id of plan.wake) fx.wake(cardOf(id));
+  }
+  // 成長: 只播畫面上真的有那張卡的(收合中的子任務看不到)
+  const grown = visible ? plan.evolve.map((id) => cardOf(id)?.querySelector('.growth')).filter(Boolean) : [];
+  for (const icon of grown) fx.evolve(icon);
+  for (const name of plan.sounds) {
+    if (name === 'evolve' && !grown.length) continue;
+    sound.play(name);
+  }
+}
 
 export function getState() {
   return state;
@@ -43,10 +76,12 @@ export function dispatch(fn) {
 export function render() {
   if (drag.isDragging()) { renderPending = true; return; }
   renderPending = false;
-  renderStack(root, state, handlers, { now: Date.now(), collapsed: collapsedMains });
+  const now = Date.now();
+  renderStack(root, state, handlers, { now, collapsed: collapsedMains });
   // 不透明度只套在小卡欄(膠囊鈕、小卡、隱藏中按鈕); 彈出框與設定卡掛在 body 底下, 不受影響
   root.style.opacity = String((state.settings?.opacity ?? 100) / 100);
   syncPanels(state);
+  playEffects(now);
   refreshHit();
 }
 
@@ -72,8 +107,31 @@ function flushSave() {
 const mapTask = (s, id, f) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? f(t) : t)) });
 
 export const handlers = {
-  onAdd(title) { dispatch((s) => addTask(s, title, Date.now())); },
-  onComplete(id, _cardEl) { dispatch((s) => completeTask(s, id, Date.now())); },
+  onAdd(title) {
+    dispatch((s) => {
+      const next = addTask(s, title, Date.now());
+      pendingAdd.push(...addedIds(s.tasks, next.tasks));
+      return next;
+    });
+  },
+  // 先播完成動畫(印章、飛走、星星), 播完才真的完成; 動畫中同一張卡的操作一律忽略
+  async onComplete(id, cardEl) {
+    if (completing.has(id)) return;
+    completing.add(id);
+    sound.play('complete');
+    try {
+      await fx.complete(cardEl);
+    } finally {
+      completing.delete(id);
+      dispatch((s) => completeTask(s, id, Date.now()));
+      // 沒完成成功(動畫中被加了子任務等): 把飛走的卡重建回來
+      if (state.tasks.some((t) => t.id === id) && cardEl?.isConnected) {
+        cardEl.classList.remove('completing');
+        cardEl.parentElement.dataset.sig = '';
+        render();
+      }
+    }
+  },
   onRename(id, title) { dispatch((s) => renameTask(s, id, title)); },
   onDelete(id) { collapsedMains.delete(id); dispatch((s) => deleteTask(s, id)); },
   onResetGrowth(id) { dispatch((s) => mapTask(s, id, (t) => resetGrowth(t, Date.now()))); },
@@ -107,6 +165,7 @@ export const handlers = {
 
 function doTick() {
   const { state: next, woke } = tick(state, Date.now());
+  pendingWake.push(...woke);
   if (woke.length || next.completed.length !== state.completed.length) dispatch(() => next);
   else render(); // 成長圖示跟著時間更新
 }
@@ -157,7 +216,7 @@ async function start() {
   doTick();
   setInterval(doTick, TICK_MS);
   window.addEventListener('beforeunload', flushSave);
-  if (demo) window.__tb = { getState, dispatch }; // 示範模式給截圖腳本檢查狀態用
+  if (demo) window.__tb = { getState, dispatch, handlers, fx, sound, tick: doTick }; // 示範模式給截圖腳本檢查狀態與觸發特效用
   document.body.dataset.ready = '1';
 }
 

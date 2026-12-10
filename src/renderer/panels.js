@@ -2,6 +2,7 @@
 // 彈出框一次只開一個(含鬧鐘選單): 打開前先呼叫 ctx.beforeOpen() 關掉鬧鐘選單
 import { hiddenList, restoreHidden, restoreCompleted, anyNew, displayRows } from '../core/model.js';
 import { formatRemaining, formatDoneTime, updateSettings, DEFAULT_SETTINGS } from '../core/format.js';
+import { fx } from './fx.js';
 
 const GAP = 8;        // 彈出框與小卡欄 / 按鈕的間距
 const MARGIN = 6;     // 彈出框與視窗邊緣的最小距離
@@ -354,11 +355,29 @@ function ensureHandle() {
   return handleEl;
 }
 
-/** 收合: 先關掉所有彈出框, 再請 main 縮成把手; main 回傳貼的邊緣 */
+// 收合會貼到哪一側: 跟 main 的判斷一致(視窗中心在工作區哪一半)
+function guessEdge() {
+  const sx = window.screen.availLeft ?? 0;
+  const center = window.screenX + window.outerWidth / 2;
+  return center < sx + window.screen.availWidth / 2 ? 'left' : 'right';
+}
+
+/**
+ * 收合: 先關掉所有彈出框 → 小卡欄像抽屜滑出 → 再請 main 縮成把手; main 回傳貼的邊緣。
+ * 展開: main 先把視窗放大 → 小卡欄再從邊緣滑入
+ */
 export async function collapse() {
-  if (document.body.dataset.view) return;
+  if (document.body.dataset.view || document.body.dataset.sliding) return;
   ctx.beforeOpen?.();
   closePanels();
+  document.body.dataset.sliding = '1'; // 滑動中小卡欄不接受滑鼠
+  ctx.onRefreshHit?.();
+  try {
+    await fx.drawer(document.querySelector('.board'), false, guessEdge());
+  } finally {
+    delete document.body.dataset.sliding;
+  }
+  // 滑出動畫沒有保留終點畫面: 必須在同一個 microtask 內藏起小卡欄, 才不會閃回原位
   document.body.dataset.view = 'busy'; // 視窗縮放完成前兩邊都不顯示, 避免閃一下被切掉的畫面
   let edge = null;
   try {
@@ -372,6 +391,7 @@ export async function collapse() {
 
 export async function expand() {
   if (document.body.dataset.view !== 'collapsed') return;
+  const edge = document.body.dataset.edge;
   document.body.dataset.view = 'busy';
   try {
     await ctx.api.setCollapsed(false);
@@ -380,6 +400,7 @@ export async function expand() {
     delete document.body.dataset.edge;
     ctx.onRefreshHit?.();
   }
+  await fx.drawer(document.querySelector('.board'), true, edge);
 }
 
 export function showCollapsed(edge) {

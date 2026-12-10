@@ -73,6 +73,7 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
+      autoplayPolicy: 'no-user-gesture-required', // 鬧鐘到點回來時沒有使用者操作, 也要能出聲
     },
   });
   win.setAlwaysOnTop(true, 'screen-saver');

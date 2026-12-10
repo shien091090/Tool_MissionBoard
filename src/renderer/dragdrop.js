@@ -61,7 +61,7 @@ export function resolveDropTarget(rows, y, dragId) {
 // ---------- 互動 ----------
 
 // stackEl: 小卡的外框(含 .list);回傳 start(taskId, cardEl, pointerEvent), 接在把手的 pointerdown
-// opts: { collapsed?: Set<id>, onRefreshHit?(), onEnd?() }
+// opts: { collapsed?: Set<id>, onRefreshHit?(), onEnd?(), onDrop?(taskId)(放下並套用後, 給落地特效用) }
 export function attachDrag(stackEl, getState, dispatch, opts = {}) {
   let session = null;
 
@@ -224,6 +224,7 @@ export function attachDrag(stackEl, getState, dispatch, opts = {}) {
       }
       opts.onEnd?.();
       flip(s.list, first);
+      if (target) opts.onDrop?.(s.taskId);
     } else {
       opts.onEnd?.(); // 按下後沒拖: 補畫按住期間被擋下的重畫
     }

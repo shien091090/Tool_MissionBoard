@@ -353,7 +353,8 @@ export function renderStack(root, state, handlers, view = {}) {
   const next = shown.map((r) => {
     const sig = cardSig(r, state, v);
     const prev = old.get(r.task.id);
-    if (prev && prev.dataset.sig === sig) return prev;
+    // 正在播完成動畫的卡沿用舊節點, 不被重建打斷(動畫播完才會從 state 移除)
+    if (prev && (prev.dataset.sig === sig || prev.querySelector('.card.completing'))) return prev;
     const rowEl = buildRow(r, state, v);
     rowEl.dataset.key = r.task.id;
     rowEl.dataset.sig = sig;
