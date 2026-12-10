@@ -172,6 +172,16 @@ test('manual restore of individually hidden child rejoins visible main in place'
   expect(state.tasks.map(t => [t.id, t.parentId])).toEqual(s2.tasks.map(t => [t.id, t.parentId]));
 });
 
+test('restoring one child hidden together with its main makes it standalone on top', () => {
+  const s0 = st(mk('o'), mk('m'), mk('c1', { parentId: 'm' }), mk('c2', { parentId: 'm' }));
+  const s1 = snooze(s0, 'm', 1000, 100);
+  const s2 = restoreHidden(s1, 'c2', 300);
+  expect(s2.tasks[0]).toMatchObject({ id: 'c2', parentId: null, hiddenUntil: null, hiddenBy: null });
+  expect(get(s2, 'm').hiddenUntil).toBe(1000);
+  expect(get(s2, 'c1')).toMatchObject({ hiddenUntil: 1000, hiddenBy: 'm' });
+  expect(hiddenList(s2, 300)[0].children.map(c => c.id)).toEqual(['c1']);
+});
+
 test('snooze clears red dot of tasks it hides', () => {
   const s0 = st(mk('m'), mk('c', { parentId: 'm', isNew: true }));
   const s = snooze(s0, 'm', 1000, 1);

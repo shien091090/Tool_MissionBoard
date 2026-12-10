@@ -780,3 +780,7 @@ body[data-popside="right"] .board { right: auto; left: 0; }
 }
 @keyframes slide-in-r { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
 
+/* 待通知: 跟主任務一起隱藏的子任務, 縮排列在主任務底下 */
+.hp-row.hp-child { margin-left: 18px; font-size: 12px; }
+.hp-row.hp-child .hp-title { font-weight: 500; }
+.hp-row.hp-child .hp-title::before { content: '└ '; color: #B89272; }

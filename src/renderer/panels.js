@@ -131,7 +131,8 @@ export function toggleHidden() {
 
 function hiddenSig(state, tab) {
   if (tab === 'pending') {
-    return 'p' + JSON.stringify(hiddenList(state, 0).map((h) => [h.task.id, h.task.title, h.task.hiddenUntil, h.children.length]));
+    return 'p' + JSON.stringify(hiddenList(state, 0).map((h) =>
+      [h.task.id, h.task.title, h.task.hiddenUntil, h.children.map((c) => [c.id, c.title])]));
   }
   return 'd' + JSON.stringify(state.completed.map((d) => [d.id, d.title, d.completedAt]));
 }
@@ -157,6 +158,12 @@ function fillHidden(force = false) {
     for (const { task, remainingMs, children } of items) {
       const sub = children.length ? `＋${children.length} 子任務` : '';
       list.appendChild(row(task.title, sub, formatRemaining(remainingMs), '放回', 'restore', task.id, task.hiddenUntil));
+      // 跟主任務一起隱藏的子任務縮排列在底下, 各自可以單獨放回(放回後變成獨立任務)
+      for (const c of children) {
+        const r = row(c.title, '', '', '放回', 'restore', c.id);
+        r.classList.add('hp-child');
+        list.appendChild(r);
+      }
     }
   } else {
     const items = [...state.completed].sort((a, b) => b.completedAt - a.completedAt);
