@@ -94,14 +94,20 @@ function buildShell(root) {
   window.addEventListener('resize', updateMore);
 }
 
+// 拖膠囊鈕移動視窗。放開、取消、失去指標抓取、視窗失焦都要結束,
+// 否則 body 留著 data-capturing, 視窗會一直擋住桌面的滑鼠點擊
 function bindPillDrag(pill) {
+  let active = null; // 進行中的拖曳: { pointerId, end }
   pill.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('button')) return;
-    pill.setPointerCapture(e.pointerId);
+    if (e.button !== 0 || e.target.closest('button') || active) return;
+    try { pill.setPointerCapture(e.pointerId); } catch { /* 合成事件沒有真的指標可抓 */ }
     document.body.dataset.capturing = '1';
+    const id = e.pointerId;
     let lx = e.screenX;
     let ly = e.screenY;
+    const mine = (ev) => ev.pointerId === id;
     const move = (ev) => {
+      if (!mine(ev)) return;
       const dx = ev.screenX - lx;
       const dy = ev.screenY - ly;
       if (!dx && !dy) return;
@@ -109,16 +115,25 @@ function bindPillDrag(pill) {
       ly = ev.screenY;
       H.onMoveBy?.(dx, dy);
     };
+    const onPointerEnd = (ev) => { if (mine(ev)) end(); };
     const end = () => {
-      pill.removeEventListener('pointermove', move);
-      pill.removeEventListener('pointerup', end);
-      pill.removeEventListener('pointercancel', end);
+      if (active?.pointerId !== id) return;
+      active = null;
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', onPointerEnd, true);
+      window.removeEventListener('pointercancel', onPointerEnd, true);
+      document.removeEventListener('lostpointercapture', onPointerEnd, true);
+      window.removeEventListener('blur', end);
+      try { if (pill.hasPointerCapture(id)) pill.releasePointerCapture(id); } catch { /* 已經沒抓了 */ }
       delete document.body.dataset.capturing;
       H.onRefreshHit?.();
     };
-    pill.addEventListener('pointermove', move);
-    pill.addEventListener('pointerup', end);
-    pill.addEventListener('pointercancel', end);
+    active = { pointerId: id, end };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', onPointerEnd, true);
+    window.addEventListener('pointercancel', onPointerEnd, true);
+    document.addEventListener('lostpointercapture', onPointerEnd, true);
+    window.addEventListener('blur', end);
   });
 }
 
