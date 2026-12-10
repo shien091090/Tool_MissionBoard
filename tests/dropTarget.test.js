@@ -104,3 +104,45 @@ describe('拖曳自己或自己的子任務 → null', () => {
     expect(resolveDropTarget(rows, at('B', 0.5), 'A')).toEqual({ kind: 'onto', id: 'B' });
   });
 });
+
+// 主任務 H 正在隱藏: 它的子任務 o1 o2 暫時顯示成最上層(orphanOf = H)
+describe('暫時獨立的子任務(主任務隱藏中)', () => {
+  const orows = layout([['A', null], ['o1', null], ['o2', null], ['B', null]]);
+  orows[1].orphanOf = 'H';
+  orows[2].orphanOf = 'H';
+  const oat = (id, frac) => {
+    const r = orows.find((x) => x.id === id);
+    return r.top + r.height * frac;
+  };
+
+  test('中段不能疊上去, 上半 = 前面、下半 = 後面', () => {
+    expect(resolveDropTarget(orows, oat('o1', 0.4), 'B')).toEqual(between(null, 'o1'));
+    expect(resolveDropTarget(orows, oat('o2', 0.6), 'B')).toEqual(between(null, 'B'));
+    for (const f of [0.3, 0.5, 0.7]) {
+      expect(resolveDropTarget(orows, oat('o1', f), 'B')?.kind).not.toBe('onto');
+    }
+  });
+  test('整組的第一個前面 → 最上層、排在它前面(會排到隱藏主任務前)', () => {
+    expect(resolveDropTarget(orows, oat('o1', 0.1), 'B')).toEqual(between(null, 'o1'));
+    expect(resolveDropTarget(orows, oat('A', 0.9), 'B')).toEqual(between(null, 'o1'));
+  });
+  test('整組的最後一個後面 → 下一個最上層列前面 / 最後', () => {
+    expect(resolveDropTarget(orows, oat('o2', 0.9), 'A')).toEqual(between(null, 'B'));
+    const tail = layout([['A', null], ['o1', null]]);
+    tail[1].orphanOf = 'H';
+    expect(resolveDropTarget(tail, 500, 'A')).toEqual(between(null, null));
+  });
+  test('同組中間的縫: 別的任務 → null(放不進去又不能說謊)', () => {
+    expect(resolveDropTarget(orows, oat('o1', 0.9), 'B')).toBe(null);
+    expect(resolveDropTarget(orows, oat('o2', 0.1), 'B')).toBe(null);
+  });
+  test('同組中間的縫: 同組的子任務 → 留在隱藏主任務底下重新排序', () => {
+    const three = layout([['o1', null], ['o2', null], ['o3', null]]);
+    three.forEach((r) => { r.orphanOf = 'H'; });
+    expect(resolveDropTarget(three, 48 + 36, 'o3')).toEqual(between('H', 'o3'));
+    expect(resolveDropTarget(three, 48 + 4, 'o3')).toEqual(between('H', 'o2'));
+  });
+  test('自己那列仍是 null', () => {
+    expect(resolveDropTarget(orows, oat('o1', 0.5), 'o1')).toBe(null);
+  });
+});

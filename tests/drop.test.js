@@ -97,3 +97,20 @@ test('between top level before an orphan child is no-op', () => {
   const s = st(mk('x', 'gone'), mk('b'));
   expect(applyDrop(s, 'b', { kind: 'between', parentId: null, beforeId: 'x' })).toBe(s);
 });
+
+// 主任務 h 隱藏中, 子任務 o1 o2 暫時顯示成最上層
+test('between before the first visible orphan lands before the hidden block, block stays whole', () => {
+  const hid = { hiddenAt: 1, hiddenUntil: 99 };
+  const s = st(mk('a'), mk('h', null, hid), mk('o1', 'h'), mk('o2', 'h'), mk('b'));
+  const r = applyDrop(s, 'b', { kind: 'between', parentId: null, beforeId: 'o1' });
+  expect(ids(r)).toEqual(['a', 'b', 'h', 'o1', 'o2']);
+  expect(par(r, 'b')).toBe(null);
+});
+
+test('orphan reordered inside its hidden parent keeps its parent', () => {
+  const hid = { hiddenAt: 1, hiddenUntil: 99 };
+  const s = st(mk('h', null, hid), mk('o1', 'h'), mk('o2', 'h'), mk('o3', 'h'));
+  const r = applyDrop(s, 'o3', { kind: 'between', parentId: 'h', beforeId: 'o2' });
+  expect(ids(r)).toEqual(['h', 'o1', 'o3', 'o2']);
+  expect(par(r, 'o3')).toBe('h');
+});

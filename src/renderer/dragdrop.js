@@ -11,21 +11,39 @@ const CHILD_INDENT = 22;
 
 const ROW_SEL = '.row[data-key]';
 
-// 找出 y 所在的列與區段。rows 為畫面上看得到的列(顯示順序), parentId 是畫面上的主任務
+// 找出 y 所在的列與區段。rows 為畫面上看得到的列(顯示順序), parentId 是畫面上的主任務。
+// orphanOf: 主任務正在隱藏、暫時顯示成最上層的子任務 = 存著的主任務 id(其他列為 null/省略)
 function locate(rows, y, dragId) {
   if (!rows.length) return null;
   const i = rows.findIndex((r, k) => k === rows.length - 1 || y < rows[k + 1].top);
   const r = rows[i];
   if (r.id === dragId || r.parentId === dragId) return null;
   const rel = (y - r.top) / r.height;
-  const zone = rel < EDGE ? 'before' : rel > 1 - EDGE ? 'after' : 'onto';
-  return { index: i, zone, target: targetFor(rows, i, zone) };
+  // 暫時獨立的子任務不能疊上去(放上去會變成隱藏中主任務的子任務), 中間對半分給前/後
+  const zone = r.orphanOf != null
+    ? (rel < 0.5 ? 'before' : 'after')
+    : rel < EDGE ? 'before' : rel > 1 - EDGE ? 'after' : 'onto';
+  const dragOrphanOf = rows.find((x) => x.id === dragId)?.orphanOf ?? null;
+  const target = targetFor(rows, i, zone, dragOrphanOf);
+  return target ? { index: i, zone, target } : null;
 }
 
-function targetFor(rows, i, zone) {
+function targetFor(rows, i, zone, dragOrphanOf) {
   const r = rows[i];
   const next = rows[i + 1];
   if (zone === 'onto') return { kind: 'onto', id: r.id };
+  if (r.orphanOf != null) {
+    // 同一個隱藏中主任務的子任務在陣列裡連在一起, 中間的縫只能放同一組的子任務
+    const prev = rows[i - 1];
+    const inner = zone === 'before'
+      ? prev?.orphanOf === r.orphanOf
+      : next?.orphanOf === r.orphanOf;
+    if (inner) {
+      if (dragOrphanOf !== r.orphanOf) return null;
+      return { kind: 'between', parentId: r.orphanOf, beforeId: zone === 'before' ? r.id : next.id };
+    }
+    // 組的邊緣: 前面 = 整組前面(drop.js 會排到隱藏主任務前), 後面 = 下一個最上層列前面
+  }
   if (zone === 'before') return { kind: 'between', parentId: r.depth ? r.parentId : null, beforeId: r.id };
   if (r.depth) {
     const sibling = next && next.depth && next.parentId === r.parentId;
@@ -60,11 +78,13 @@ export function attachDrag(stackEl, getState, dispatch, opts = {}) {
       startY: e.clientY, startX: e.clientX, y: e.clientY, x: e.clientX,
       active: false, startScroll: list.scrollTop, hit: null, raf: 0,
     };
-    handle.addEventListener('pointermove', onMove);
-    handle.addEventListener('pointerup', onUp);
-    handle.addEventListener('pointercancel', onCancel);
-    handle.addEventListener('lostpointercapture', onCancel);
+    // 掛在 window: 把手節點就算被換掉或抓取失效, 放開時一樣收得到
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    document.addEventListener('lostpointercapture', onCancel, true);
     document.addEventListener('keydown', onKey, true);
+    window.addEventListener('blur', onBlur);
   }
 
   function rowEls(list) {
@@ -76,8 +96,10 @@ export function attachDrag(stackEl, getState, dispatch, opts = {}) {
     s.active = true;
     document.body.dataset.dragging = '1';
     const els = rowEls(s.list);
+    const stored = new Map(getState().tasks.map((t) => [t.id, t.parentId]));
     s.rows = els.map((el) => ({
       id: el.dataset.key,
+      orphanOf: el.classList.contains('child') ? null : stored.get(el.dataset.key) ?? null,
       parentId: el.classList.contains('child') ? displayParent(els, el) : null,
       depth: el.classList.contains('child') ? 1 : 0,
       top: el.offsetTop,
@@ -169,17 +191,19 @@ export function attachDrag(stackEl, getState, dispatch, opts = {}) {
     finish(false);
   }
   function onUp(e) { if (session && e.pointerId === session.pointerId) finish(true); }
-  function onCancel() { if (session) finish(false); }
+  function onCancel(e) { if (session && e.pointerId === session.pointerId) finish(false); }
+  function onBlur() { if (session) finish(false); }
 
   function finish(commit) {
     const s = session;
     session = null;
     const { handle } = s;
-    handle.removeEventListener('pointermove', onMove);
-    handle.removeEventListener('pointerup', onUp);
-    handle.removeEventListener('pointercancel', onCancel);
-    handle.removeEventListener('lostpointercapture', onCancel);
+    window.removeEventListener('pointermove', onMove, true);
+    window.removeEventListener('pointerup', onUp, true);
+    window.removeEventListener('pointercancel', onCancel, true);
+    document.removeEventListener('lostpointercapture', onCancel, true);
     document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('blur', onBlur);
     if (handle.hasPointerCapture?.(s.pointerId)) handle.releasePointerCapture(s.pointerId);
     cancelAnimationFrame(s.raf);
 
@@ -200,12 +224,14 @@ export function attachDrag(stackEl, getState, dispatch, opts = {}) {
       }
       opts.onEnd?.();
       flip(s.list, first);
+    } else {
+      opts.onEnd?.(); // 按下後沒拖: 補畫按住期間被擋下的重畫
     }
     delete document.body.dataset.capturing;
     opts.onRefreshHit?.();
   }
 
-  return { start, isDragging: () => !!session?.active, cancel: () => session && finish(false) };
+  return { start, isDragging: () => !!session, cancel: () => session && finish(false) };
 }
 
 // 子任務列的畫面主任務 = 往上找最近的最上層列
