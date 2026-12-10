@@ -3,7 +3,7 @@ import { emptyState } from '../core/model.js';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-function normalize(raw) {
+export function normalize(raw) {
   const d = emptyState();
   if (!isObj(raw)) return d;
   return {

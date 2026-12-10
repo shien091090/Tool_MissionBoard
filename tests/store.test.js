@@ -35,3 +35,9 @@ test('load fills missing fields with defaults', () => {
   expect(s.settings).toEqual({ ...emptyState().settings, scale: 80 });
   expect(s.ui).toEqual({ collapsed: false, pos: null });
 });
+
+test('normalize repairs malformed input', async () => {
+  const { normalize } = await import('../src/main/store.js');
+  expect(normalize(null)).toEqual(emptyState());
+  expect(normalize({ completed: 5, ui: 'x' })).toEqual(emptyState());
+});

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { load, save } from './store.js';
+import { load, save, normalize } from './store.js';
 import { clampToDisplays, nearestEdge } from './geometry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -74,6 +74,9 @@ function createWindow() {
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });
+  win.webContents.on('did-start-loading', () => {
+    if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(true, { forward: true });
+  });
   win.webContents.on('did-finish-load', () => {
     win.webContents.setZoomFactor(scalePct / 100);
   });
@@ -113,7 +116,8 @@ ipcMain.handle('tb:load', () => state);
 ipcMain.handle('tb:save', (_e, incoming) => {
   if (incoming === null || typeof incoming !== 'object' || Array.isArray(incoming)) return;
   const prevUi = state.ui;
-  state = { ...incoming, ui: { ...(incoming.ui || {}), pos: prevUi.pos, collapsed: collapsed } };
+  const next = normalize(incoming);
+  state = { ...next, ui: { ...next.ui, pos: prevUi.pos, collapsed: collapsed } };
   pending = true;
   flush();
 });
@@ -165,14 +169,23 @@ ipcMain.on('tb:setScale', (_e, pct) => {
 
 ipcMain.on('tb:setAutoStart', (_e, on) => {
   if (typeof on !== 'boolean') return;
+  if (state) state.settings.autoStart = on;
+  if (!app.isPackaged) return; // 開發模式不註冊 electron.exe
   app.setLoginItemSettings({ openAtLogin: on });
 });
 
 ipcMain.on('tb:quit', () => app.quit());
 
 app.on('before-quit', flush);
-app.whenReady().then(() => {
-  dataFile = path.join(app.getPath('userData'), 'data.json');
-  createWindow();
-});
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.whenReady().then(() => {
+    dataFile = path.join(app.getPath('userData'), 'data.json');
+    createWindow();
+    if (app.isPackaged) {
+      app.setLoginItemSettings({ openAtLogin: state.settings.autoStart !== false });
+    }
+  });
+}
 app.on('window-all-closed', () => app.quit());
