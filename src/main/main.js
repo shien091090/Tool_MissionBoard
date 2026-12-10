@@ -18,6 +18,7 @@ let pending = false; // 記憶體中的狀態尚未成功寫入磁碟
 let persistTimer = null;
 let scalePct = 100;
 let collapsed = false;
+let collapsedEdge = null; // 收合時貼的螢幕邊緣: 'left' | 'right'; 展開時 null
 let expandedBounds = null; // 收合前(或收合中)展開狀態的視窗位置與大小(不含額外寬度)
 let extraCss = 0; // 彈出視窗需要的額外寬度(CSS px), 往左加寬、右緣不動
 
@@ -104,10 +105,12 @@ function applyCollapsed(on) {
     }
     expandedBounds = { ...cur };
     const { workArea } = displayFor(cur);
-    const side = nearestEdge(cur, workArea);
+    const side = nearestEdge(cur, workArea) === 'left' ? 'left' : 'right';
+    collapsedEdge = side;
     const x = side === 'left' ? workArea.x : workArea.x + workArea.width - HANDLE_W;
     win.setBounds({ x, y: cur.y, width: HANDLE_W, height: HANDLE_H });
   } else {
+    collapsedEdge = null;
     const width = scaledWidth();
     const { workArea } = displayFor(win.getBounds());
     const x = Math.min(expandedBounds.x, workArea.x + workArea.width - width);
@@ -156,10 +159,14 @@ ipcMain.on('tb:moveBy', (_e, dx, dy) => {
   schedulePersistPos();
 });
 
-ipcMain.on('tb:setCollapsed', (_e, on) => {
-  if (typeof on !== 'boolean' || on === collapsed) return;
-  applyCollapsed(on);
+// 回傳收合後貼的邊緣('left' | 'right'), 展開或參數不合法時回傳目前狀態(展開 = null)
+ipcMain.handle('tb:setCollapsed', (_e, on) => {
+  if (typeof on === 'boolean' && on !== collapsed) applyCollapsed(on);
+  return collapsed ? collapsedEdge : null;
 });
+
+// renderer 啟動時查詢: 上次關閉時是收合的, main 已在建立視窗時收合
+ipcMain.handle('tb:getCollapsed', () => ({ collapsed, edge: collapsed ? collapsedEdge : null }));
 
 ipcMain.on('tb:setScale', (_e, pct) => {
   if (!isNum(pct) || !win || win.isDestroyed()) return;

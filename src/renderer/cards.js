@@ -1,5 +1,5 @@
 // 畫面: 膠囊鈕、新增輸入框、任務小卡列、溢出捲動、隱藏中按鈕、右鍵選單、改名
-import { displayRows, hasChildren } from '../core/model.js';
+import { displayRows, hasChildren, hiddenList } from '../core/model.js';
 import { stageOf } from '../core/growth.js';
 import { attachTwoLineLimit } from './textfit.js';
 
@@ -339,7 +339,8 @@ export function renderStack(root, state, handlers, view = {}) {
 
   const rows = displayRows(state);
   els.count.textContent = String(rows.length);
-  const hiddenCount = state.tasks.filter((t) => t.hiddenUntil != null).length;
+  // 跟著主任務一起隱藏的子任務不另外算(待通知清單裡算在主任務底下)
+  const hiddenCount = hiddenList(state, v.now).length;
   els.hiddenText.textContent = `隱藏中 ${hiddenCount} 項`;
 
   if (editing && !rows.some((r) => r.task.id === editing.id)) editing = null;

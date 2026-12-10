@@ -5,7 +5,10 @@ import {
 import { resetGrowth } from '../core/growth.js';
 import { renderStack } from './cards.js';
 import { attachDrag } from './dragdrop.js';
-import { openAlarmMenu } from './alarm.js';
+import { openAlarmMenu, closeAlarm } from './alarm.js';
+import {
+  initPanels, syncPanels, closePanels, toggleHidden, toggleSettings, collapse, showCollapsed,
+} from './panels.js';
 
 const TICK_MS = 15_000;
 const SAVE_DELAY_MS = 300;
@@ -41,12 +44,22 @@ export function render() {
   if (drag.isDragging()) { renderPending = true; return; }
   renderPending = false;
   renderStack(root, state, handlers, { now: Date.now(), collapsed: collapsedMains });
+  // 不透明度只套在小卡欄(膠囊鈕、小卡、隱藏中按鈕); 彈出框與設定卡掛在 body 底下, 不受影響
+  root.style.opacity = String((state.settings?.opacity ?? 100) / 100);
+  syncPanels(state);
   refreshHit();
 }
 
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, SAVE_DELAY_MS);
+}
+
+// 立即存檔並等它完成(關閉程式前用)
+function saveNow() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  return Promise.resolve(api.save(state));
 }
 
 function flushSave() {
@@ -58,7 +71,6 @@ function flushSave() {
 
 const mapTask = (s, id, f) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? f(t) : t)) });
 
-// 之後的 Task 接手的 handler: onCollapse / onOpenSettings / onOpenHidden
 export const handlers = {
   onAdd(title) { dispatch((s) => addTask(s, title, Date.now())); },
   onComplete(id, _cardEl) { dispatch((s) => completeTask(s, id, Date.now())); },
@@ -76,15 +88,16 @@ export const handlers = {
     const k = (state.settings?.scale ?? 100) / 100;
     api.moveBy(Math.round(dx * k), Math.round(dy * k));
   },
-  onCollapse() {},                                  // Task 10
-  onOpenSettings() {},                              // Task 10
+  onCollapse() { collapse(); },
+  onOpenSettings() { toggleSettings(); },
   onAlarm(taskId, cardEl) {
+    closePanels(); // 彈出框一次只開一個
     openAlarmMenu(cardEl, taskId, dispatch, {
       setExtraWidth: (px) => api.setExtraWidth?.(px),
       onRefreshHit: () => refreshHit(),
     });
   },
-  onOpenHidden() {},                                // Task 10
+  onOpenHidden() { toggleHidden(); },
   onDragStart(taskId, cardEl, pointerEvent) { drag.start(taskId, cardEl, pointerEvent); },
   // 版面變了但游標沒動(關選單、關新增框、拖曳結束…)時重算滑鼠穿透
   onRefreshHit() { refreshHit(); },
@@ -126,14 +139,25 @@ document.documentElement.addEventListener('mouseleave', () => {
   if (!document.body.dataset.capturing) setIgnore(true);
 });
 
+initPanels({
+  getState, dispatch, api, saveNow,
+  onRefreshHit: () => refreshHit(),
+  onTick: () => doTick(),
+  beforeOpen: () => closeAlarm(),
+});
+
 // ---------- 啟動 ----------
 
 async function start() {
   const loaded = await api.load();
   if (loaded && Array.isArray(loaded.tasks)) state = loaded;
+  // 上次是收合狀態: main 建立視窗時已縮成把手, 這裡只要切換畫面
+  const c = await api.getCollapsed?.();
+  if (c?.collapsed) showCollapsed(c.edge);
   doTick();
   setInterval(doTick, TICK_MS);
   window.addEventListener('beforeunload', flushSave);
+  if (demo) window.__tb = { getState, dispatch }; // 示範模式給截圖腳本檢查狀態用
   document.body.dataset.ready = '1';
 }
 
