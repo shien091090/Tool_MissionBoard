@@ -1,14 +1,14 @@
 // 鬧鐘選單(10 分鐘後 / 30 分鐘後 / 1 小時後 / 指定時間…)與指定時間時鐘
-// 彈出在小卡左側; 視窗寬度不夠時透過 setExtraWidth 往左加寬, 關閉時還原
+// 彈出在小卡左側(板子靠螢幕左緣時改在右側); 視窗寬度不夠時透過 setExtraWidth 往那一側加寬, 關閉時還原
 import { snooze } from '../core/model.js';
 import {
   handAngles, angleToHour, angleToMinute, pointToAngle, nowToClock, resolveClockTime,
   formatHM, returnLabel,
 } from '../core/clock.js';
+import { placeBeside } from './beside.js';
 
 const MIN = 60_000;
 const PRESETS = [['10 分鐘後', 10], ['30 分鐘後', 30], ['1 小時後', 60]];
-const GAP = 8;      // 彈出框與小卡的間距
 const MARGIN = 6;   // 彈出框與視窗邊緣的最小距離
 const VB = 300;     // 時鐘 SVG viewBox 邊長
 const C = VB / 2;   // 中心
@@ -17,12 +17,12 @@ const HOUR_ZONE = 0.56; // 離中心 < 56% 半徑 → 拖時針, 否則拖分針
 const DEAD_PX = 10;     // 中心附近不處理(角度不穩)
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-let cur = null;       // { el, taskId, cardEl, dispatch, opts }
+let cur = null;       // { el, taskId, cardEl, dispatch, opts }; cardEl 只是備用, 一律用 taskId 重新找
 let lastClose = null; // 按同一張卡的鬧鐘鈕關掉選單時, 不要馬上又打開
 
 /**
  * 打開某張卡的鬧鐘選單。
- * opts: { setExtraWidth(px), onRefreshHit(), now?() }
+ * opts: { popupSide?(needCss), setExtraWidth(px, side), onRefreshHit(), now?() }
  */
 export function openAlarmMenu(cardEl, taskId, dispatch, opts = {}) {
   if (lastClose && lastClose.taskId === taskId && performance.now() - lastClose.at < 600) {
@@ -57,6 +57,15 @@ export function closeAlarm() {
   opts.onRefreshHit?.();
 }
 
+// 重畫後小卡節點可能換掉: 依 taskId 找畫面上現在的那張卡
+function cardOf() {
+  if (!cur) return null;
+  const row = document.querySelector(`.row[data-key="${CSS.escape(cur.taskId)}"]`);
+  const card = row?.querySelector('.card');
+  if (card) cur.cardEl = card;
+  return cur.cardEl;
+}
+
 const nowOf = () => (cur?.opts.now ? cur.opts.now() : Date.now());
 
 function doSnooze(until) {
@@ -69,7 +78,7 @@ function doSnooze(until) {
 function onOutside(e) {
   if (!cur || cur.el.contains(e.target)) return;
   const btn = e.target.closest?.('.alarm');
-  if (btn && cur.cardEl.contains(btn)) lastClose = { taskId: cur.taskId, at: performance.now() };
+  if (btn && cardOf()?.contains(btn)) lastClose = { taskId: cur.taskId, at: performance.now() };
   closeAlarm();
 }
 function onKey(e) {
@@ -79,23 +88,18 @@ function onScroll(e) {
   if (cur && !cur.el.contains(e.target)) closeAlarm();
 }
 
-// ---------- 擺放: 貼在小卡左側, 上緣對齊小卡, 夾在視窗內 ----------
+// ---------- 擺放: 貼在小卡左側(放不下改右側), 上緣對齊小卡, 夾在視窗內 ----------
 
 function mount(el) {
   cur.el?.remove();
   cur.el = el;
   document.body.appendChild(el);
-  const w = el.offsetWidth;
   const h = el.offsetHeight;
-  const rect = cur.cardEl.getBoundingClientRect();
-  // 用「距視窗右緣」定位: 視窗往左加寬時小卡不動, 彈出框也不用重算
-  const right = window.innerWidth - rect.left + GAP;
-  el.style.right = `${right}px`;
-  el.style.top = `${Math.max(MARGIN, Math.min(rect.top, window.innerHeight - h - MARGIN))}px`;
-  // 小卡欄原本寬度(未加寬時的視窗寬) = .board 的寬度
-  const baseW = document.querySelector('.board')?.offsetWidth ?? 340;
-  const extra = Math.max(0, Math.ceil(right + w + MARGIN - baseW));
-  cur.opts.setExtraWidth?.(Math.min(600, extra));
+  const { side, extra, anchor } = placeBeside(el, () => cardOf().getBoundingClientRect(), {
+    popupSide: cur.opts.popupSide,
+  });
+  el.style.top = `${Math.max(MARGIN, Math.min(anchor.top, window.innerHeight - h - MARGIN))}px`;
+  cur.opts.setExtraWidth?.(extra, side);
   cur.opts.onRefreshHit?.();
 }
 

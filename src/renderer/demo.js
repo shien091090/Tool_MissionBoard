@@ -1,5 +1,6 @@
 // ?demo=1 / ?demo=2(20+ 筆): 記憶體中的示範資料與假的 window.taskboard, 不碰真實存檔
 import { emptyState } from '../core/model.js';
+import { pickSide } from '../main/geometry.js';
 
 const M = 60_000;
 const HR = 60 * M;
@@ -63,9 +64,16 @@ export function demoApi(variant) {
     },
     async getCollapsed() { return { collapsed: false, edge: null }; },
     setScale(pct) { (window.__scaleCalls ||= []).push(pct); },
-    // 示範模式無法真的加寬視窗: 記下最後一次要求的寬度與呼叫紀錄, 截圖時用 --width 模擬
-    setExtraWidth(px) {
+    // 示範模式的螢幕空間: window.__room = { left, right }(小卡欄左右兩側可用的 CSS px), 沒設 = 左邊很寬
+    popupSide(needCss) {
+      const r = window.__room;
+      if (!r) return 'left';
+      return pickSide({ x: r.left, y: 0, width: 340, height: 1 }, needCss, { x: 0, y: 0, width: r.left + 340 + r.right, height: 1 });
+    },
+    // 示範模式無法真的加寬視窗: 記下最後一次要求的寬度、側邊與呼叫紀錄, 截圖時用 --width 模擬
+    setExtraWidth(px, side = 'left') {
       window.__extraWidth = px;
+      window.__extraSide = side;
       (window.__extraWidthCalls ||= []).push(px);
     },
     setAutoStart(on) { (window.__autoStartCalls ||= []).push(on); },

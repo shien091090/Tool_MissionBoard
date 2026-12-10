@@ -151,7 +151,8 @@ export const handlers = {
   onAlarm(taskId, cardEl) {
     closePanels(); // 彈出框一次只開一個
     openAlarmMenu(cardEl, taskId, dispatch, {
-      setExtraWidth: (px) => api.setExtraWidth?.(px),
+      popupSide: (need) => api.popupSide?.(need) ?? 'left',
+      setExtraWidth: (px, side) => api.setExtraWidth?.(px, side),
       onRefreshHit: () => refreshHit(),
     });
   },

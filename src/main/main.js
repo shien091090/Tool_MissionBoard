@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load, save, normalize } from './store.js';
-import { clampToDisplays, nearestEdge, widenLeft } from './geometry.js';
+import { clampToDisplays, nearestEdge, pickSide, widenBounds } from './geometry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BASE_WIDTH = 340;
@@ -20,7 +20,8 @@ let scalePct = 100;
 let collapsed = false;
 let collapsedEdge = null; // 收合時貼的螢幕邊緣: 'left' | 'right'; 展開時 null
 let expandedBounds = null; // 收合前(或收合中)展開狀態的視窗位置與大小(不含額外寬度)
-let extraCss = 0; // 彈出視窗需要的額外寬度(CSS px), 往左加寬、右緣不動
+let extraCss = 0; // 彈出視窗需要的額外寬度(CSS px)
+let extraSide = 'left'; // 額外寬度加在哪一側: 'left' 右緣不動 / 'right' 左緣不動(板子靠螢幕左緣時)
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const scaledWidth = () => Math.round((BASE_WIDTH * scalePct) / 100);
@@ -50,6 +51,29 @@ function schedulePersistPos() {
   pending = true;
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(flush, PERSIST_DELAY_MS);
+}
+
+// 小卡欄(不含額外寬度)的位置與大小
+function baseBounds() {
+  const width = scaledWidth();
+  const { x, y } = expandedBounds;
+  return { x, y, width, height: heightFor(x, y, width) };
+}
+
+// 依 expandedBounds + 額外寬度擺放展開中的視窗; 加寬時整個夾回工作區內
+function layoutWindow() {
+  if (!win || win.isDestroyed() || collapsed) return;
+  const base = baseBounds();
+  expandedBounds = base;
+  win.setBounds(extraCss ? widenBounds(base, extraScreen(), extraSide, displayFor(base).workArea) : base);
+}
+
+// 收合把手貼在 expandedBounds 所在螢幕的 collapsedEdge 那一側
+function placeHandle() {
+  const { workArea: wa } = displayFor(expandedBounds);
+  const x = collapsedEdge === 'left' ? wa.x : wa.x + wa.width - HANDLE_W;
+  const y = Math.max(wa.y, Math.min(expandedBounds.y, wa.y + wa.height - HANDLE_H));
+  win.setBounds({ x, y, width: HANDLE_W, height: HANDLE_H });
 }
 
 function createWindow() {
@@ -97,26 +121,19 @@ function applyCollapsed(on) {
   collapsed = on;
   state.ui.collapsed = on;
   if (on) {
-    let cur = win.getBounds();
-    if (extraCss) {
-      // 收合前先拿掉額外寬度, 記住的是原本的小卡欄位置
-      const base = scaledWidth();
-      cur = { ...cur, x: cur.x + cur.width - base, width: base };
-      extraCss = 0;
-    }
-    expandedBounds = { ...cur };
-    const { workArea } = displayFor(cur);
-    const side = nearestEdge(cur, workArea) === 'left' ? 'left' : 'right';
-    collapsedEdge = side;
-    const x = side === 'left' ? workArea.x : workArea.x + workArea.width - HANDLE_W;
-    win.setBounds({ x, y: cur.y, width: HANDLE_W, height: HANDLE_H });
+    // 收合前先拿掉額外寬度, 記住的是原本的小卡欄位置
+    extraCss = 0;
+    expandedBounds = baseBounds();
+    const { workArea } = displayFor(expandedBounds);
+    collapsedEdge = nearestEdge(expandedBounds, workArea) === 'left' ? 'left' : 'right';
+    placeHandle();
   } else {
     collapsedEdge = null;
     const width = scaledWidth();
     const { workArea } = displayFor(win.getBounds());
     const x = Math.min(expandedBounds.x, workArea.x + workArea.width - width);
-    const y = expandedBounds.y;
-    win.setBounds({ x: Math.max(workArea.x, x), y, width, height: heightFor(x, y, width) });
+    expandedBounds = { ...expandedBounds, x: Math.max(workArea.x, x) };
+    layoutWindow();
   }
   state.ui.pos = { x: expandedBounds.x, y: expandedBounds.y };
   pending = true;
@@ -150,12 +167,12 @@ ipcMain.on('tb:moveBy', (_e, dx, dy) => {
     expandedBounds = { ...expandedBounds, y };
     state.ui.pos = { x: expandedBounds.x, y };
   } else {
-    const x = b.x + Math.round(dx);
-    const y = b.y + Math.round(dy);
-    win.setBounds({ x, y, width: b.width, height: heightFor(x, y, b.width) });
-    const baseX = x + extraScreen(); // 存的是小卡欄的位置, 不含額外寬度
-    expandedBounds = { ...expandedBounds, x: baseX, y };
-    state.ui.pos = { x: baseX, y };
+    // 存的是小卡欄的位置, 不含額外寬度
+    const x = expandedBounds.x + Math.round(dx);
+    const y = expandedBounds.y + Math.round(dy);
+    expandedBounds = { ...expandedBounds, x, y };
+    layoutWindow();
+    state.ui.pos = { x, y };
   }
   schedulePersistPos();
 });
@@ -171,28 +188,38 @@ ipcMain.handle('tb:getCollapsed', () => ({ collapsed, edge: collapsed ? collapse
 
 ipcMain.on('tb:setScale', (_e, pct) => {
   if (!isNum(pct) || !win || win.isDestroyed()) return;
-  const baseWas = scaledWidth(); // 縮放前小卡欄寬(不含額外寬度)
   scalePct = Math.min(150, Math.max(70, pct));
   win.webContents.setZoomFactor(scalePct / 100);
   if (collapsed) return; // 收合中先記住, 展開時套用
-  const b = win.getBounds();
-  const baseX0 = b.x + b.width - baseWas; // 縮放前小卡欄的左緣
   const width = scaledWidth();
-  const { workArea } = displayFor(b);
-  const x = Math.min(baseX0, workArea.x + workArea.width - width);
-  const total = width + extraScreen();
-  win.setBounds({ x: x - extraScreen(), y: b.y, width: total, height: heightFor(x, b.y, width) });
-  expandedBounds = { x, y: b.y, width, height: win.getBounds().height };
-  state.ui.pos = { x, y: b.y };
+  const { workArea } = displayFor(expandedBounds);
+  const x = Math.min(expandedBounds.x, workArea.x + workArea.width - width);
+  expandedBounds = { ...expandedBounds, x };
+  layoutWindow();
+  state.ui.pos = { x, y: expandedBounds.y };
   schedulePersistPos();
 });
 
-// 彈出視窗(鬧鐘選單、時鐘、設定卡)需要空間時, 視窗往左加寬 px(CSS px × 縮放), 右緣不動; 0 = 還原
-ipcMain.on('tb:setExtraWidth', (_e, px) => {
+// 彈出框需要往外多 needCss(CSS px)時該開在小卡欄哪一側: 同步回傳 'left' | 'right'
+// 左邊(螢幕工作區內)放得下就往左, 板子靠螢幕左緣時改往右
+ipcMain.on('tb:popupSide', (e, needCss) => {
+  let side = 'left';
+  if (isNum(needCss) && needCss > 0 && win && !win.isDestroyed() && !collapsed) {
+    const base = baseBounds();
+    side = pickSide(base, Math.round((needCss * scalePct) / 100), displayFor(base).workArea);
+  }
+  e.returnValue = side;
+});
+
+// 彈出框(鬧鐘選單、時鐘、設定卡)需要空間時, 視窗往 side 加寬 px(CSS px × 縮放); 0 = 還原
+// side 'left': 右緣不動; 'right': 左緣不動。加寬後整個視窗夾在螢幕工作區內
+ipcMain.on('tb:setExtraWidth', (_e, px, side = 'left') => {
   if (!isNum(px) || px < 0 || px > 600 || !win || win.isDestroyed()) return;
+  if (side !== 'left' && side !== 'right') return;
   if (collapsed) return;
   extraCss = Math.round(px);
-  win.setBounds(widenLeft(win.getBounds(), scaledWidth() + extraScreen()));
+  extraSide = side;
+  layoutWindow();
 });
 
 ipcMain.on('tb:setAutoStart', (_e, on) => {

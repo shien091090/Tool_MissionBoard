@@ -3,11 +3,13 @@
 import { hiddenList, restoreHidden, restoreCompleted, anyNew, displayRows } from '../core/model.js';
 import { formatRemaining, formatDoneTime, updateSettings, DEFAULT_SETTINGS } from '../core/format.js';
 import { fx } from './fx.js';
+import { placeBeside } from './beside.js';
 
 const GAP = 8;        // 彈出框與小卡欄 / 按鈕的間距
 const MARGIN = 6;     // 彈出框與視窗邊緣的最小距離
 const MIN_ABOVE = 220; // 按鈕上方空間不到這個高度(且放不下內容)就改往下展開
 const CARD_LEFT_PAD = 24; // .board 左側留給陰影的寬度(= --edge-l), 小卡左緣 = .board 左緣 + 24
+const CARD_RIGHT_PAD = 16; // 小卡欄距 .board 右緣(= --edge-r)
 
 const svg = (w, sw, d) =>
   `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
@@ -78,19 +80,19 @@ const div = (cls, html) => {
   return e;
 };
 
-// 貼在小卡欄左側, 上緣對齊膠囊鈕; 寬度不夠時往左加寬視窗(同鬧鐘選單的算法)
-function placeLeftOfStack(el) {
+// 貼在小卡欄左側(板子靠螢幕左緣時改右側), 上緣對齊膠囊鈕; 寬度不夠時往那一側加寬視窗(同鬧鐘選單的算法)
+function placeBesideStack(el) {
   const board = document.querySelector('.board');
-  const boardRect = board.getBoundingClientRect();
-  const stackLeft = boardRect.left + CARD_LEFT_PAD;
-  const right = window.innerWidth - stackLeft + GAP;
-  el.style.right = `${right}px`;
-  el.style.top = `${Math.max(MARGIN, boardRect.top + 12)}px`;
+  const stackRect = () => {
+    const r = board.getBoundingClientRect();
+    return { left: r.left + CARD_LEFT_PAD, right: r.right - CARD_RIGHT_PAD, top: r.top };
+  };
   el.style.maxHeight = `${window.innerHeight - MARGIN * 2}px`;
-  const extra = Math.max(0, Math.ceil(right + el.offsetWidth + MARGIN - board.offsetWidth));
+  const { side, extra, anchor } = placeBeside(el, stackRect, ctx.api);
+  el.style.top = `${Math.max(MARGIN, anchor.top + 12)}px`;
   if (extra > 0) {
     cur.widened = true;
-    ctx.api.setExtraWidth?.(Math.min(600, extra));
+    ctx.api.setExtraWidth?.(extra, side);
   }
 }
 
@@ -279,7 +281,7 @@ function openSettings(slide) {
     else if (act === 'reset') resetSettings();
     else if (act === 'quit') openConfirm();
   });
-  placeLeftOfStack(el);
+  placeBesideStack(el);
   ctx.onRefreshHit?.();
 }
 
@@ -335,7 +337,7 @@ function openConfirm() {
       }
     }
   });
-  placeLeftOfStack(el);
+  placeBesideStack(el);
   ctx.onRefreshHit?.();
   el.querySelector('.cf-cancel').focus();
 }

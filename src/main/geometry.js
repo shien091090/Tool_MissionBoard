@@ -14,7 +14,21 @@ export function nearestEdge(b, workArea) {
   return center < workArea.x + workArea.width / 2 ? 'left' : 'right';
 }
 
-// 視窗改成 width 寬, 右緣不動(往左加寬或還原)
-export function widenLeft(bounds, width) {
-  return { x: bounds.x + bounds.width - width, y: bounds.y, width, height: bounds.height };
+// 彈出框需要額外 extra 螢幕 px 時, 往哪一側加寬: 左邊放得下就往左(預設),
+// 不然右邊放得下就往右; 兩邊都放不下選空間大的那一側(再由 widenBounds 夾回工作區)
+export function pickSide(base, extra, workArea) {
+  const leftRoom = base.x - workArea.x;
+  const rightRoom = workArea.x + workArea.width - (base.x + base.width);
+  if (extra <= leftRoom) return 'left';
+  if (extra <= rightRoom) return 'right';
+  return leftRoom >= rightRoom ? 'left' : 'right';
+}
+
+// 小卡欄 base 往 side 加寬 extra 後的視窗範圍: 'left' 右緣不動、'right' 左緣不動,
+// 再整個夾回工作區內(寬度最多到工作區寬), 彈出框才不會跑出螢幕外
+export function widenBounds(base, extra, side, workArea) {
+  const width = Math.min(base.width + extra, workArea.width);
+  let x = side === 'right' ? base.x : base.x + base.width - width;
+  x = Math.max(workArea.x, Math.min(x, workArea.x + workArea.width - width));
+  return { x, y: base.y, width, height: base.height };
 }

@@ -10,7 +10,10 @@ contextBridge.exposeInMainWorld('taskboard', {
   // Promise<{ collapsed: boolean, edge: 'left' | 'right' | null }>
   getCollapsed: () => ipcRenderer.invoke('tb:getCollapsed'),
   setScale: (pct) => ipcRenderer.send('tb:setScale', pct),
-  setExtraWidth: (px) => ipcRenderer.send('tb:setExtraWidth', px),
+  // 彈出框往外需要 needCss(CSS px)時該開在哪一側(同步): 'left' | 'right'
+  popupSide: (needCss) => ipcRenderer.sendSync('tb:popupSide', needCss),
+  // 視窗往 side('left' | 'right')加寬 px(CSS px); 0 = 還原
+  setExtraWidth: (px, side = 'left') => ipcRenderer.send('tb:setExtraWidth', px, side),
   setAutoStart: (on) => ipcRenderer.send('tb:setAutoStart', on),
   quit: () => ipcRenderer.send('tb:quit'),
 });
