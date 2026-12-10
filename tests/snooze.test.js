@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import {
   emptyState, hasChildren, snooze, wake, tick, restoreHidden, displayRows,
-  clearNew, anyNew, hiddenList,
+  clearNew, anyNew, hiddenList, deleteTask,
 } from '../src/core/model.js';
 import { elapsedMs } from '../src/core/growth.js';
 
@@ -127,4 +127,53 @@ test('hiddenList groups hiddenBy children under main, standalone separate', () =
   expect(list[1].remainingMs).toBe(8000);
   expect(list[1].children).toEqual([]);
   expect(hiddenList(s, 99999)[0].remainingMs).toBe(0);
+});
+
+// ---- 最終修正 ----
+
+test('deleteTask keeps individually hidden children as standalone where the main was', () => {
+  const s0 = st(
+    mk('a'), mk('m'), mk('c1', { parentId: 'm' }),
+    mk('c2', { parentId: 'm', hiddenAt: 10, hiddenUntil: 999, hiddenBy: null, frozenMs: 5 }),
+    mk('c3', { parentId: 'm', hiddenAt: 20, hiddenUntil: 500, hiddenBy: 'm' }),
+    mk('z'),
+  );
+  const s = deleteTask(s0, 'm');
+  expect(s.tasks.map(t => t.id)).toEqual(['a', 'c2', 'z']);
+  expect(get(s, 'c2')).toMatchObject({ parentId: null, hiddenAt: 10, hiddenUntil: 999, hiddenBy: null, frozenMs: 5 });
+});
+
+test('deleting a child deletes only it', () => {
+  const s = deleteTask(st(mk('m'), mk('c', { parentId: 'm' }), mk('d', { parentId: 'm' })), 'c');
+  expect(s.tasks.map(t => t.id)).toEqual(['m', 'd']);
+});
+
+test('timer wake after app was closed past hiddenUntil freezes only until hiddenUntil', () => {
+  const s0 = snooze(st(mk('a')), 'a', 2 * H, H);
+  const { state } = tick(s0, 100 * H);
+  expect(get(state, 'a').frozenMs).toBe(H);
+  expect(elapsedMs(get(state, 'a'), 100 * H)).toBe(99 * H);
+});
+
+test('manual restore freezes until now', () => {
+  const s0 = snooze(st(mk('a')), 'a', 5 * H, H);
+  expect(get(restoreHidden(s0, 'a', 3 * H), 'a').frozenMs).toBe(2 * H);
+});
+
+test('manual restore of individually hidden child rejoins visible main in place', () => {
+  const s0 = st(mk('o'), mk('m'), mk('c1', { parentId: 'm' }), mk('c2', { parentId: 'm' }));
+  const s1 = snooze(s0, 'c1', 1000, 100);
+  const s2 = restoreHidden(s1, 'c1', 300);
+  expect(s2.tasks.map(t => t.id)).toEqual(['o', 'm', 'c1', 'c2']);
+  expect(get(s2, 'c1')).toMatchObject({ parentId: 'm', hiddenUntil: null, frozenMs: 200, isNew: false });
+  expect(displayRows(s2).map(r => [r.task.id, r.depth])).toEqual([['o', 0], ['m', 0], ['c1', 1], ['c2', 1]]);
+  // 跟時間到自動回來的結果一樣(除了紅點)
+  const { state } = tick(s1, 1000);
+  expect(state.tasks.map(t => [t.id, t.parentId])).toEqual(s2.tasks.map(t => [t.id, t.parentId]));
+});
+
+test('snooze clears red dot of tasks it hides', () => {
+  const s0 = st(mk('m'), mk('c', { parentId: 'm', isNew: true }));
+  const s = snooze(s0, 'm', 1000, 1);
+  expect(anyNew(s)).toBe(false);
 });

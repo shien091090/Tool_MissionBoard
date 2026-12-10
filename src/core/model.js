@@ -23,8 +23,19 @@ export function renameTask(state, id, title) {
   return { ...state, tasks: state.tasks.map(t => (t.id === id ? { ...t, title } : t)) };
 }
 
+// 刪主任務會連子任務一起刪; 但單獨設了鬧鐘、正在隱藏中的子任務留下來,
+// 變成獨立任務放在主任務原本的位置, 時間到照樣回來(規格 7.4)
 export function deleteTask(state, id) {
-  return { ...state, tasks: state.tasks.filter(t => t.id !== id && t.parentId !== id) };
+  const keep = t => t.parentId === id && t.hiddenUntil != null && t.hiddenBy == null;
+  const tasks = [];
+  for (const t of state.tasks) {
+    if (t.id === id) {
+      for (const k of state.tasks) if (keep(k)) tasks.push({ ...k, parentId: null });
+    } else if (t.parentId !== id) {
+      tasks.push(t);
+    }
+  }
+  return { ...state, tasks };
 }
 
 export function hasChildren(state, id) {
@@ -74,17 +85,20 @@ export function snooze(state, id, until, now) {
   return {
     ...state,
     tasks: state.tasks.map(t => {
-      if (t.id === id) return { ...t, hiddenAt: now, hiddenUntil: until, hiddenBy: null };
+      // 隱藏時一併清掉紅點, 收合把手的紅點才不會因為看不到的任務一直亮著
+      if (t.id === id) return { ...t, hiddenAt: now, hiddenUntil: until, hiddenBy: null, isNew: false };
       if (isMain && t.parentId === id && t.hiddenUntil == null) {
-        return { ...t, hiddenAt: now, hiddenUntil: until, hiddenBy: id };
+        return { ...t, hiddenAt: now, hiddenUntil: until, hiddenBy: id, isNew: false };
       }
       return t;
     }),
   };
 }
 
-export function wake(task, now) {
-  const span = task.hiddenAt != null ? now - task.hiddenAt : 0;
+// frozenEnd: 凍結算到哪個時間點。手動放回 = now; 時間到自動回來 = 到期時間
+// (程式關閉期間超過到期時間, 到期之後那段照常成長)
+export function wake(task, now, frozenEnd = now) {
+  const span = task.hiddenAt != null ? Math.max(0, frozenEnd - task.hiddenAt) : 0;
   return { ...task, frozenMs: task.frozenMs + span, hiddenAt: null, hiddenUntil: null, hiddenBy: null };
 }
 
@@ -93,7 +107,7 @@ export function tick(state, now) {
   let tasks = state.tasks.map(t => {
     if (t.hiddenUntil != null && t.hiddenUntil <= now) {
       woke.push(t.id);
-      return { ...wake(t, now), isNew: true };
+      return { ...wake(t, now, Math.min(now, t.hiddenUntil)), isNew: true };
     }
     return t;
   });
@@ -116,6 +130,12 @@ export function restoreHidden(state, id, now) {
   const target = state.tasks.find(t => t.id === id);
   if (!target || target.hiddenUntil == null) return state;
   if (target.parentId != null) {
+    const parent = state.tasks.find(t => t.id === target.parentId);
+    // 單獨設鬧鐘的子任務, 主任務還在畫面上: 跟時間到一樣回到主任務底下原位
+    if (target.hiddenBy == null && parent && parent.hiddenUntil == null) {
+      return { ...state, tasks: state.tasks.map(t => (t.id === id ? wake(t, now) : t)) };
+    }
+    // 跟主任務一起隱藏的子任務單獨放回(或主任務已不在畫面上): 變成獨立任務放最上面(規格 7.6)
     const woken = { ...wake(target, now), parentId: null };
     return { ...state, tasks: [woken, ...state.tasks.filter(t => t.id !== id)] };
   }
